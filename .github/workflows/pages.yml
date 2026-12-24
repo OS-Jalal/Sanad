@@ -23,6 +23,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:demo
+      - name: Add the picture and text for shared links
+        run: |
+          cp docs/og.jpg dist-demo/og.jpg
+          sed -i 's|</head>|<meta property="og:type" content="website"><meta property="og:url" content="https://os-jalal.github.io/Sanad/"><meta property="og:title" content="Sanad: ask your contracts, see the exact clause"><meta property="og:description" content="Ask Persian contracts and regulations, and see the clause and page behind every answer."><meta property="og:image" content="https://os-jalal.github.io/Sanad/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"></head>|' dist-demo/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist-demo
