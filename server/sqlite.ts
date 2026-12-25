@@ -19,10 +19,12 @@ export class SqliteStore implements Store {
     this.db.prepare('INSERT INTO users (name, password, role) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET password = excluded.password, role = excluded.role, active = 1').run(name, password, role);
     const user = this.user(name)!;
     this.dropSessions(user.id);
+    this.setFeed(user.id, null);
     return user;
   }
   updateUser(id: number, change: Partial<Pick<User, 'password' | 'role' | 'active'>>) {
     const { password = null, role = null, active } = change;
+    if (password) this.setFeed(id, null);
     return this.db.prepare('UPDATE users SET password = coalesce(?, password), role = coalesce(?, role), active = coalesce(?, active) WHERE id = ?')
       .run(password, role, active === undefined ? null : Number(active), id).changes > 0;
   }
@@ -77,6 +79,12 @@ export class SqliteStore implements Store {
     return this.db.prepare('SELECT question, at FROM history WHERE user_id = ? ORDER BY rowid DESC').all(userId).map((r) => ({ question: String(r.question), at: Number(r.at) }));
   }
   clearHistory(userId: number) { this.db.prepare('DELETE FROM history WHERE user_id = ?').run(userId); }
+  setFeed(userId: number, hash: string | null) {
+    if (hash) this.db.prepare('INSERT OR REPLACE INTO feeds VALUES (?, ?)').run(userId, hash);
+    else this.db.prepare('DELETE FROM feeds WHERE user_id = ?').run(userId);
+  }
+  feedUser(hash: string) { return toUser(this.db.prepare('SELECT users.* FROM feeds JOIN users ON users.id = user_id WHERE hash = ? AND active = 1').get(hash)); }
+  hasFeed(userId: number) { return this.db.prepare('SELECT 1 FROM feeds WHERE user_id = ?').get(userId) !== undefined; }
   saveVectors(docId: string, model: string, vectors: number[][]) { this.db.prepare('INSERT OR REPLACE INTO vectors VALUES (?, ?, ?)').run(docId, model, JSON.stringify(vectors)); }
   vectors(docId: string, model: string) {
     const row = this.db.prepare('SELECT data FROM vectors WHERE doc_id = ? AND model = ?').get(docId, model);

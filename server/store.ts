@@ -32,6 +32,10 @@ export interface Store {
   addHistory(userId: number, question: string, at: number): void;
   history(userId: number): Asked[];
   clearHistory(userId: number): void;
+  /** The secret of a person's calendar link, stored hashed. A new password removes it. */
+  setFeed(userId: number, hash: string | null): void;
+  feedUser(hash: string): User | null;
+  hasFeed(userId: number): boolean;
   /** One vector for each passage of a document, as made by the named model. */
   saveVectors(docId: string, model: string, vectors: number[][]): void;
   vectors(docId: string, model: string): number[][] | null;
@@ -48,6 +52,7 @@ export class MemoryStore implements Store {
   private docs = new Map<string, { doc: Doc; file: Uint8Array }>();
   private log: Activity[] = [];
   private asked = new Map<number, Asked[]>();
+  private feeds = new Map<number, string>();
   private meanings = new Map<string, { model: string; vectors: number[][] }>();
   constructor(users: User[] = []) { this.people = users.map((u) => ({ ...u })); }
   user(name: string) { return this.people.find((u) => u.name === name) ?? null; }
@@ -57,11 +62,13 @@ export class MemoryStore implements Store {
     if (user) Object.assign(user, { password, role, active: true });
     else this.people.push(user = { id: Math.max(0, ...this.people.map((u) => u.id)) + 1, name, password, role, active: true });
     this.dropSessions(user.id);
+    this.feeds.delete(user.id);
     return { ...user };
   }
   updateUser(id: number, change: Partial<Pick<User, 'password' | 'role' | 'active'>>) {
     const user = this.people.find((u) => u.id === id);
     if (user) Object.assign(user, change);
+    if (user && change.password) this.feeds.delete(id);
     return Boolean(user);
   }
   addSession(hash: string, userId: number, expires: number) { this.sessions.set(hash, { userId, expires }); }
@@ -87,6 +94,15 @@ export class MemoryStore implements Store {
   }
   history(userId: number) { return this.asked.get(userId) ?? []; }
   clearHistory(userId: number) { this.asked.delete(userId); }
+  setFeed(userId: number, hash: string | null) {
+    if (hash) this.feeds.set(userId, hash);
+    else this.feeds.delete(userId);
+  }
+  feedUser(hash: string) {
+    const id = [...this.feeds].find(([, h]) => h === hash)?.[0];
+    return this.people.find((u) => u.id === id && u.active) ?? null;
+  }
+  hasFeed(userId: number) { return this.feeds.has(userId); }
   saveVectors(docId: string, model: string, vectors: number[][]) { this.meanings.set(docId, { model, vectors }); }
   vectors(docId: string, model: string) {
     const found = this.meanings.get(docId);

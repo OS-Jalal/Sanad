@@ -79,10 +79,11 @@ export function makeApp(options: Options) {
 
   // folders are read on every request, so a change of access counts at once
   const seen = (c: Context<Env>) => new Map(store.folders().filter((f) => canSee(c.get('user'), f)).map((f) => [f.id, f]));
-  const visible = (c: Context<Env>) => {
-    const folders = seen(c);
-    return library.all().filter((e) => c.get('user').role === 'admin' || folders.has(e.doc.folder));
+  const visibleTo = (user: User) => {
+    const folders = new Set(store.folders().filter((f) => canSee(user, f)).map((f) => f.id));
+    return library.all().filter((e) => user.role === 'admin' || folders.has(e.doc.folder));
   };
+  const visible = (c: Context<Env>) => visibleTo(c.get('user'));
   // a hidden document or folder answers exactly like a missing one
   const entry = (c: Context<Env>, id: string) => visible(c).find((e) => e.doc.id === id) ?? (() => { throw fail(404, 'gone'); })();
   const target = (c: Context<Env>, id: string) => seen(c).get(id) ?? (() => { throw fail(404, 'gone'); })();
@@ -124,6 +125,14 @@ export function makeApp(options: Options) {
     return c.json({ name: user.name });
   });
 
+  // calendar programs send no cookie: the secret in the address says whose dates to show
+  app.get('/feed/:file', async (c) => {
+    const token = /^([0-9a-f]{64})\.ics$/.exec(c.req.param('file'))?.[1];
+    const user = token ? store.feedUser(await sha256(token)) : null;
+    if (!user) throw fail(404, 'gone');
+    c.header('Cache-Control', 'no-store');
+    return calendarFor(c, user);
+  });
   app.use('/api/*', async (c, next) => {
     const token = getCookie(c, cookie);
     const session = token ? await sha256(token) : '';
@@ -264,14 +273,27 @@ export function makeApp(options: Options) {
     return c.json({});
   });
 
-  const dates = (c: Context<Env>) => visible(c).flatMap(({ doc, clauses: list }) => list.flatMap((clause, i) => clause.facts.map((fact) => ({
+  const dates = (user: User) => visibleTo(user).flatMap(({ doc, clauses: list }) => list.flatMap((clause, i) => clause.facts.map((fact) => ({
     doc: doc.id, name: doc.name, clause: i, label: clause.label, page: clause.page, text: clause.text, type: fact.type, span: fact.span, date: fact.date ?? null,
   }))));
-  app.get('/api/facts', (c) => c.json(dates(c)));
-  app.get('/api/calendar.ics', (c) => {
-    const events = dates(c).filter((f) => f.date).map((f) => ({ id: `${f.doc}-${f.clause}-${f.span[0]}`, date: f.date!, title: [f.name.replace(/\.\w+$/, ''), f.label].filter(Boolean).join('، '), note: f.text }));
-    return c.body(calendar(events, new Date()), 200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="sanad.ics"' });
+  app.get('/api/facts', (c) => c.json(dates(c.get('user'))));
+  app.get('/api/calendar.ics', (c) => calendarFor(c, c.get('user')));
+  app.get('/api/feed', (c) => c.json({ active: store.hasFeed(c.get('user').id) }));
+  app.post('/api/feed', async (c) => {
+    if (visitor) throw fail(403, 'readers');
+    const token = newToken();
+    store.setFeed(c.get('user').id, await sha256(token));
+    record(c, 'feed', '');
+    return c.json({ url: `${options.origin}/feed/${token}.ics` });
   });
+  app.delete('/api/feed', (c) => {
+    store.setFeed(c.get('user').id, null);
+    return c.json({});
+  });
+  function calendarFor(c: Context, user: User) {
+    const events = dates(user).filter((f) => f.date).map((f) => ({ id: `${f.doc}-${f.clause}-${f.span[0]}`, date: f.date!, title: [f.name.replace(/\.\w+$/, ''), f.label].filter(Boolean).join('، '), note: f.text }));
+    return c.body(calendar(events, new Date()), 200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="sanad.ics"' });
+  }
   app.get('/api/compare', (c) => {
     const [a, b] = [entry(c, c.req.query('before') ?? ''), entry(c, c.req.query('after') ?? '')];
     if (Math.max(a.clauses.length, b.clauses.length) > 1500) throw fail(413, 'too_long');

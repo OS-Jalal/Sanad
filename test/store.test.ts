@@ -69,6 +69,17 @@ test('a version 2.0-team database gains the new columns and file fingerprints', 
   store.close();
   assert.ok(statSync(`${path}.v1.bak`).size > 0);
 });
+test('a version 2 database gains calendar links', () => {
+  const path = temp();
+  new SqliteStore(path).close();
+  const old = new DatabaseSync(path);
+  old.exec('DROP TABLE feeds; PRAGMA user_version = 2');
+  old.close();
+  const store = new SqliteStore(path);
+  assert.equal(store.feedUser('x'), null);
+  store.close();
+  assert.ok(statSync(`${path}.v2.bak`).size > 0);
+});
 test('a new database has no backup', () => {
   const path = temp();
   new SqliteStore(path).close();

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { PUBLIC } from './store.ts';
 
-const VERSION = 2;
+const VERSION = 3;
 const TABLES = `
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires INTEGER NOT NULL);
@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS members (folder_id TEXT NOT NULL REFERENCES folders (
 CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, added INTEGER NOT NULL, by TEXT NOT NULL, pages TEXT NOT NULL, file BLOB NOT NULL, folder TEXT NOT NULL DEFAULT 'public', tags TEXT NOT NULL DEFAULT '[]', hash TEXT NOT NULL DEFAULT '', ocr INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, user TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history (user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, question TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, question));
+CREATE TABLE IF NOT EXISTS feeds (user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE, hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS vectors (doc_id TEXT PRIMARY KEY REFERENCES documents (id) ON DELETE CASCADE, model TEXT NOT NULL, data TEXT NOT NULL);
 `;
 
@@ -35,7 +36,7 @@ export function migrate(db: DatabaseSync, path: string): void {
       ALTER TABLE users DROP COLUMN editor;
       ALTER TABLE documents ADD COLUMN folder TEXT NOT NULL DEFAULT 'public';
     `);
-    if (existing) db.exec(`
+    if (existing && from < 2) db.exec(`
       ALTER TABLE documents ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE documents ADD COLUMN hash TEXT NOT NULL DEFAULT '';
       ALTER TABLE documents ADD COLUMN ocr INTEGER NOT NULL DEFAULT 0;
