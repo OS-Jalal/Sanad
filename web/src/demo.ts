@@ -6,7 +6,7 @@ import { parseFile } from '../../core/parse.ts';
 import { pdfPages } from '../../core/pdf.ts';
 import { SAMPLES } from '../../core/samples.ts';
 import { makeApp } from '../../server/app.ts';
-import { MemoryStore } from '../../server/store.ts';
+import { MemoryStore, PUBLIC } from '../../server/store.ts';
 import { QUESTIONS } from './questions.ts';
 
 pdf.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -29,10 +29,10 @@ const model: Model = {
 const store = new MemoryStore();
 SAMPLES.forEach(({ name, text }, i) => {
   const file = new TextEncoder().encode(text);
-  store.addDocument({ id: `sample-${i}`, name, size: file.length, added: Date.now() - (SAMPLES.length - i) * 86_400_000, by: 'نمونه', pages: text.split('\f') }, file);
+  store.addDocument({ id: `sample-${i}`, name, size: file.length, added: Date.now() - (SAMPLES.length - i) * 86_400_000, by: 'نمونه', pages: text.split('\f'), folder: PUBLIC.id, tags: [], hash: '', ocr: false }, file);
 });
 const app = makeApp({
-  store, model, origin: location.origin, visitor: { id: 1, name: 'مهمان', password: '', editor: true },
+  store, model, origin: location.origin, visitor: { id: 1, name: 'مهمان', password: '', role: 'editor', active: true },
   parse: (name, bytes) => parseFile(name, bytes, (data) => pdfPages(pdf.getDocument, data)),
   checkPassword: async () => false,
 });

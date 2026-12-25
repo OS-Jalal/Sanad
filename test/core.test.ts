@@ -116,3 +116,13 @@ test('punctuation next to a word does not count as a change of the word', () => 
   assert.deepEqual(words('با یک پارکینگ.', 'با یک پارکینگ و انباری.'), [['same', 'با یک پارکینگ '], ['added', 'و انباری'], ['same', '.']]);
   assert.deepEqual(words('نرخ ۰.۵ درصد', 'نرخ ۰.۷ درصد'), [['same', 'نرخ '], ['removed', '۰.۵ '], ['added', '۰.۷ '], ['same', 'درصد']]);
 });
+
+test('a removed document leaves no trace in the index, and no documents means no hits', () => {
+  const part = (doc: string, text: string) => ({ doc, index: 0, label: null, page: 1, text });
+  const kept = [part('a', 'مبلغ اجاره ماهانه'), part('b', 'مرخصی سالانه کارمند')];
+  const index = new Index(kept);
+  index.add('c', [part('c', 'اجاره اجاره مرخصی و چیزهای دیگر')]);
+  index.remove('c');
+  assert.deepEqual(index.search('اجاره مرخصی'), new Index(kept).search('اجاره مرخصی'));
+  assert.deepEqual(index.search('اجاره', { docs: [] }), []);
+});

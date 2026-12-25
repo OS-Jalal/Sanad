@@ -21,9 +21,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install the OCR tools, so that their test runs too
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fas poppler-utils
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: npm run build:demo
       - run: npm run e2e
       - run: npm run e2e -- server
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
