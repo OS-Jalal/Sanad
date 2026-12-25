@@ -14,32 +14,52 @@ export interface Hit extends Passage { score: number; spans: Span[] }
 interface Entry { passage: Passage; counts: Map<string, number>; length: number }
 
 export class Index {
-  private entries: Entry[] = [];
+  private docs = new Map<string, Entry[]>();
   private inDocs = new Map<string, number>();
   private total = 0;
+  private size = 0;
 
-  constructor(all: Passage[]) {
-    for (const passage of all) {
+  constructor(all: Passage[] = []) {
+    for (const [doc, passages] of Map.groupBy(all, (p) => p.doc)) this.add(doc, passages);
+  }
+
+  add(doc: string, passages: Passage[]) {
+    this.remove(doc);
+    this.docs.set(doc, passages.map((passage) => {
       // the clause name counts too, so «ماده ۵» finds clause 5
       const list = terms(mapped(`${passage.label ?? ''} ${passage.text}`));
       const counts = new Map<string, number>();
       for (const { term } of list) counts.set(term, (counts.get(term) ?? 0) + 1);
       for (const term of counts.keys()) this.inDocs.set(term, (this.inDocs.get(term) ?? 0) + 1);
       this.total += list.length;
-      this.entries.push({ passage, counts, length: list.length });
-    }
+      this.size++;
+      return { passage, counts, length: list.length };
+    }));
   }
 
-  search(question: string, { docs, limit = 8 }: { docs?: string[]; limit?: number } = {}): Hit[] {
+  remove(doc: string) {
+    for (const { counts, length } of this.docs.get(doc) ?? []) {
+      for (const term of counts.keys()) {
+        const left = this.inDocs.get(term)! - 1;
+        if (left) this.inDocs.set(term, left);
+        else this.inDocs.delete(term);
+      }
+      this.total -= length;
+      this.size--;
+    }
+    this.docs.delete(doc);
+  }
+
+  search(question: string, { docs, limit = 8 }: { docs?: Iterable<string>; limit?: number } = {}): Hit[] {
     const weights = new Map<string, number>();
     const asked = [...new Set(terms(mapped(question)).map((t) => t.term))];
     for (const term of asked) for (const other of RELATED.get(term) ?? []) weights.set(other, 0.4);
     for (const term of asked) weights.set(term, 1);
-    const n = this.entries.length;
+    const n = this.size;
     const average = this.total / Math.max(n, 1);
     const hits: Hit[] = [];
-    for (const { passage, counts, length } of this.entries) {
-      if (docs && !docs.includes(passage.doc)) continue;
+    const places = docs ? [...new Set(docs)].map((doc) => this.docs.get(doc) ?? []) : [...this.docs.values()];
+    for (const { passage, counts, length } of places.flat()) {
       let score = 0;
       let matched = 0;
       for (const [term, weight] of weights) {
@@ -53,7 +73,8 @@ export class Index {
       score *= 0.5 + matched / asked.length; // a passage about the whole question beats one that repeats a word
       hits.push({ ...passage, score, spans: spans(passage.text, new Set(weights.keys())) });
     }
-    return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+    // ties go by document and place, so the order does not depend on when a document was added
+    return hits.sort((a, b) => b.score - a.score || a.doc.localeCompare(b.doc) || a.index - b.index).slice(0, limit);
   }
 }
 

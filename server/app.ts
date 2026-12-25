@@ -6,11 +6,10 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { answer, type Model } from '../core/answer.ts';
-import { clauses, passages, type Clause } from '../core/clauses.ts';
 import { compare } from '../core/compare.ts';
-import { calendar, facts, type Fact } from '../core/facts.ts';
+import { calendar } from '../core/facts.ts';
 import { FileError, LIMITS } from '../core/parse.ts';
-import { Index } from '../core/search.ts';
+import { Library, type Entry } from './library.ts';
 import { PUBLIC, type Doc, type Store, type User } from './store.ts';
 
 export interface Options {
@@ -26,7 +25,6 @@ export interface Options {
   visitor?: User;
   log?: (error: unknown) => void;
 }
-interface Entry { doc: Doc; clauses: (Clause & { facts: Fact[] })[] }
 type Env = { Variables: { user: User } };
 
 const WEEK = 7 * 86_400_000;
@@ -38,12 +36,7 @@ const sha256 = async (text: string) => Array.from(new Uint8Array(await crypto.su
 export function makeApp(options: Options) {
   const { store, model = null, visitor } = options;
   const cookie = options.secure ? '__Host-sanad' : 'sanad';
-  const library = new Map<string, Entry>();
-  let index = new Index([]);
-  const open = (doc: Doc) => library.set(doc.id, { doc, clauses: clauses(doc.pages).map((c) => ({ ...c, facts: facts(c.text) })) });
-  const reindex = () => { index = new Index([...library.values()].flatMap((e) => passages(e.doc.id, e.clauses))); };
-  store.documents().forEach(open);
-  reindex();
+  const library = new Library(store.documents());
 
   const failures = new Map<string, { count: number; until: number }>();
   const asking = new Set<number>();
@@ -104,7 +97,7 @@ export function makeApp(options: Options) {
     return c.json({ name, role, editor: role !== 'reader', model: model?.name ?? null });
   });
 
-  app.get('/api/documents', (c) => c.json([...library.values()].map(summary)));
+  app.get('/api/documents', (c) => c.json(library.all().map(summary)));
   app.post('/api/documents', async (c) => {
     editor(c);
     const form = await c.req.formData().catch(() => null);
@@ -115,9 +108,7 @@ export function makeApp(options: Options) {
     const pages = await options.parse(name, bytes);
     const doc: Doc = { id: crypto.randomUUID(), name, size: bytes.length, added: Date.now(), by: c.get('user').name, pages, folder: PUBLIC.id };
     store.addDocument(doc, bytes);
-    open(doc);
-    reindex();
-    return c.json(summary(library.get(doc.id)!), 201);
+    return c.json(summary(library.add(doc)), 201);
   });
   app.get('/api/documents/:id', (c) => {
     const found = entry(c.req.param('id'));
@@ -134,14 +125,13 @@ export function makeApp(options: Options) {
     editor(c);
     const { doc } = entry(c.req.param('id'));
     store.deleteDocument(doc.id);
-    library.delete(doc.id);
-    reindex();
+    library.remove(doc.id);
     return c.json({});
   });
 
   app.post('/api/ask', async (c) => {
     const { question, docs } = await body(c, Question);
-    const hits = index.search(question, docs?.length ? { docs } : {});
+    const hits = library.index.search(question, docs?.length ? { docs } : {});
     const found = hits.map((h) => ({ ...h, name: entry(h.doc).doc.name }));
     if (!model || !hits.length) return c.json({ hits: found, statements: null });
     const { id } = c.get('user');
@@ -157,7 +147,7 @@ export function makeApp(options: Options) {
     }
   });
 
-  const dates = () => [...library.values()].flatMap(({ doc, clauses: list }) => list.flatMap((clause, i) => clause.facts.map((fact) => ({
+  const dates = () => library.all().flatMap(({ doc, clauses: list }) => list.flatMap((clause, i) => clause.facts.map((fact) => ({
     doc: doc.id, name: doc.name, clause: i, label: clause.label, page: clause.page, text: clause.text, type: fact.type, span: fact.span, date: fact.date ?? null,
   }))));
   app.get('/api/facts', (c) => c.json(dates()));
