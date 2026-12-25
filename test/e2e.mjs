@@ -63,8 +63,8 @@ async function walk(name, options) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: ${step} is wider than the screen`);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `sanad-${real ? 'server-' : ''}${name}-${step}.png`) });
   };
-  const sheet = (label) => page.getByRole('navigation').getByRole('button', { name: label }).click();
-  const folder = page.getByRole('complementary', { name: 'سندها' });
+  const sheet = (label) => page.getByRole('navigation').getByRole('link', { name: label }).click();
+  const folder = page.getByRole('region', { name: 'سندها' });
   const upload = (files) => page.locator('input[type=file]').setInputFiles(files);
   const contract = readFileSync(join(root, 'test/files/contract.pdf'));
 
@@ -77,12 +77,32 @@ async function walk(name, options) {
     await check('login');
     await page.getByLabel('رمز').fill(password);
     await page.getByRole('button', { name: 'ورود' }).click();
+    await sheet('سندها');
     await folder.getByText('هنوز سندی نیست.').waitFor();
     await upload(SAMPLES.map((s) => ({ name: s.name, mimeType: 'text/plain', buffer: Buffer.from(s.text) })));
     await folder.getByText('۴ سند اضافه شد.').waitFor();
   }
+  await sheet('سندها');
   await folder.getByRole('listitem').nth(3).waitFor();
   assert.equal(await folder.getByRole('listitem').count(), 4);
+  await check('documents');
+
+  // home leads to the answer
+  await sheet('خانه');
+  await page.getByRole('heading', { name: 'مهلت‌های نزدیک' }).waitFor();
+  await page.locator('.upcoming li').first().waitFor();
+  await check('home');
+  await page.getByLabel('پرسش سریع').fill('چند روز مرخصی دارم؟');
+  await page.getByLabel('پرسش سریع').press('Enter');
+  await page.locator('.answer').waitFor();
+  assert.equal(await page.getByLabel('از سندها بپرسید').inputValue(), 'چند روز مرخصی دارم؟');
+
+  // the theme follows the switch and is remembered
+  const dark = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const before = await dark();
+  await page.getByRole('button', { name: /پوسته/ }).click();
+  assert.notEqual(await dark(), before);
+  await page.getByRole('button', { name: /پوسته/ }).click();
 
   // ask, then follow a source to the underlined words
   await page.getByLabel('از سندها بپرسید').fill('چند روز مرخصی دارم؟');
@@ -103,19 +123,22 @@ async function walk(name, options) {
   await reader.waitFor({ state: 'detached' });
 
   // a PDF, a file that is not a document, and a search inside the PDF only
+  await sheet('سندها');
   await upload([{ name: 'قرارداد.pdf', mimeType: 'application/pdf', buffer: contract }, { name: 'x.docx', mimeType: 'application/zip', buffer: Buffer.from('no') }]);
   await folder.getByText('فقط PDF، Word').waitFor();
+  await sheet('پرسش');
   await page.getByLabel('جستجو در').selectOption({ label: 'قرارداد' });
   await page.getByLabel('از سندها بپرسید').fill('جریمه‌ی نقض محرمانگی');
   await page.getByRole('button', { name: 'بپرس' }).click();
   await page.waitForFunction(() => { const s = [...document.querySelectorAll('.hits .source span:nth-of-type(1)')]; return s.length && s.every((e) => e.textContent === 'قرارداد'); });
   assert.match(await page.locator('.hits li').first().textContent(), /ماده ۶/);
+  await sheet('سندها');
   await folder.getByRole('button', { name: 'حذف قرارداد', exact: true }).click();
   await folder.getByText('سند حذف شد.').waitFor();
   await folder.getByRole('button', { name: 'حذف قرارداد', exact: true }).waitFor({ state: 'detached' });
   assert.equal(await folder.getByRole('listitem').count(), 4);
 
-  await sheet('مهلت‌ها و مبلغ‌ها');
+  await sheet('مهلت‌ها');
   await page.getByText('تاریخ‌های پیش رو').waitFor();
   await check('facts');
   const [calendar] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'افزودن تاریخ‌ها به تقویم' }).click()]);
@@ -140,8 +163,8 @@ async function walk(name, options) {
   await page.close();
 }
 try {
-  const views = { wide: { viewport: { width: 1280, height: 860 } } };
-  if (!real) Object.assign(views, { dark: { viewport: { width: 1280, height: 860 }, colorScheme: 'dark' }, phone: { viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true }, small: { viewport: { width: 320, height: 640 } } });
+  const views = { wide: { viewport: { width: 1366, height: 860 } } };
+  if (!real) Object.assign(views, { dark: { viewport: { width: 1280, height: 860 }, colorScheme: 'dark' }, tablet: { viewport: { width: 820, height: 1180 } }, phone: { viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true }, small: { viewport: { width: 320, height: 640 } } });
   for (const [name, options] of Object.entries(views)) await walk(name, options);
 } finally {
   for (const stop of stops.reverse()) await stop();

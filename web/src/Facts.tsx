@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, message, type FoundFact, type Summary } from './api.ts';
+import { dated, distance } from './deadlines.ts';
 import { day, fa, Marked, Source, type Place } from './ui.tsx';
 
 const KINDS = { duration: 'مهلت‌ها', amount: 'مبلغ‌ها', percent: 'درصدها' } as const;
-const DAY = 86_400_000;
 
 export function Facts({ docs, onOpen }: { docs: Summary[]; onOpen: (place: Place) => void }) {
   const [facts, setFacts] = useState<FoundFact[]>([]);
@@ -14,16 +14,14 @@ export function Facts({ docs, onOpen }: { docs: Summary[]; onOpen: (place: Place
     api.facts().then((f) => { if (live) { setFacts(f); setError(''); } }, (e) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [docs]);
-  const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const dates = facts.filter((f) => f.date).map((f) => ({ ...f, left: Math.round((Date.parse(f.date!) - today) / DAY) })).sort((a, b) => a.left - b.left);
+  const dates = dated(facts);
   const row = (f: FoundFact, i: number) => (
-    <li key={i}><Source name={f.name} label={f.label} page={f.page} onOpen={() => onOpen({ doc: f.doc, clause: f.label, page: f.page, quote: f.text.slice(...f.span) })} />
+    <li className="entry" key={i}><Source name={f.name} label={f.label} page={f.page} onOpen={() => onOpen({ doc: f.doc, clause: f.label, page: f.page, quote: f.text.slice(...f.span) })} />
       <p className="body"><Marked text={f.text} spans={[f.span]} /></p></li>
   );
   const group = (list: typeof dates, name: string) => list.length > 0 && (
     <section><h2>{name}</h2><ol className="dates">{list.map((f, i) => (
-      <li key={i}><p className="when"><b>{day(f.date!)}</b><span>{f.left === 0 ? 'امروز' : f.left > 0 ? `${fa(f.left)} روز دیگر` : `${fa(-f.left)} روز پیش`}</span></p><ul>{row(f, 0)}</ul></li>
+      <li key={i}><p className="when"><b>{day(f.date!)}</b><span>{distance(f.left!)}</span></p><ul>{row(f, 0)}</ul></li>
     ))}</ol></section>
   );
   if (error) return <p className="error" role="alert">{error}</p>;
@@ -31,6 +29,7 @@ export function Facts({ docs, onOpen }: { docs: Summary[]; onOpen: (place: Place
   const shown = facts.filter((f) => f.type === kind);
   return (
     <>
+      <h1>مهلت‌ها و مبلغ‌ها</h1>
       <p className="note">از متن سندها و خودکار بیرون کشیده شده‌اند. ممکن است چیزی جا مانده باشد؛ خود بند را هم ببینید.</p>
       {dates.length > 0 && <button type="button" className="main" onClick={() => api.download('/api/calendar.ics', 'sanad.ics').catch((e) => setError(message(e)))}>افزودن تاریخ‌ها به تقویم</button>}
       {group(dates.filter((f) => f.left >= 0), 'تاریخ‌های پیش رو')}

@@ -41,6 +41,7 @@ export function Compare({ docs }: { docs: Summary[] }) {
   const shown = rows?.filter((r) => all || r.kind !== 'same') ?? [];
   return (
     <>
+      <h1>مقایسه‌ی دو نسخه</h1>
       <div className="versions">{pick(before, (v) => setPair([v, after]), 'نسخه‌ی قدیم')}{pick(after, (v) => setPair([before, v]), 'نسخه‌ی جدید')}</div>
       {!ready && <p>{before && before === after ? 'دو سند متفاوت انتخاب کنید.' : 'دو نسخه‌ی یک سند را انتخاب کنید تا تفاوت بندهایشان را ببینید.'}</p>}
       {error && <p className="error" role="alert">{error}</p>}
