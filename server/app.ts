@@ -78,7 +78,8 @@ export function makeApp(options: Options) {
     const address = options.client?.(c.req.raw, c.env) ?? '';
     const [one, all] = [`${address}\n${name}`, address];
     const now = Date.now();
-    if (!limiter.try(all, 30, now) || !limiter.try(one, 5, now)) throw fail(429, 'wait');
+    // without an address everyone would share one count, and thirty wrong tries would shut everyone out
+    if ((address && !limiter.try(all, 30, now)) || !limiter.try(one, 5, now)) throw fail(429, 'wait');
     const user = store.user(name);
     if (!(await options.checkPassword(password, user?.password ?? null)) || !user?.active) throw fail(401, 'login');
     limiter.clear(one);

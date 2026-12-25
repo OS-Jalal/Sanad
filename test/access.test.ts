@@ -59,6 +59,11 @@ test('one address cannot try many names without end', async () => {
   for (let i = 0; i < 30; i++) assert.equal((await as(`name${i}`, 'wrong password', 'thief')).login, 401);
   assert.equal((await as('editor', password, 'thief')).login, 429);
 });
+test('when visitors cannot be told apart, strangers cannot lock everyone out', async () => {
+  const { as } = start();
+  for (let i = 0; i < 35; i++) assert.equal((await as(`name${i}`, 'wrong password', '')).login, 401);
+  assert.equal((await as('editor', password, '')).login, 200);
+});
 test('changing the own password ends the other sessions only', async () => {
   const { as } = start();
   const [one, two] = [await as('member'), await as('member')];

@@ -1,4 +1,5 @@
 /** Brings a database to the current layout. The version is kept in the database itself. */
+import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { PUBLIC } from './store.ts';
 
@@ -13,15 +14,16 @@ CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, 
 `;
 
 export function migrate(db: DatabaseSync, path: string): void {
-  const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-  if (version > VERSION) throw new Error('This database was made by a newer Sanad');
-  if (version === VERSION) return;
+  const version = () => Number(db.prepare('PRAGMA user_version').get()!.user_version);
+  if (version() > VERSION) throw new Error('This database was made by a newer Sanad');
+  if (version() === VERSION) return;
   // 1.0 had no version number; its users table is how it is recognised
-  const first = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() !== undefined;
-  if (first) db.prepare('VACUUM INTO ?').run(`${path}.v0.bak`);
+  const hasUsers = () => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() !== undefined;
+  if (hasUsers()) db.prepare('VACUUM INTO ?').run(unused(`${path}.v0.bak`));
   db.exec('BEGIN IMMEDIATE');
   try {
-    if (first) db.exec(`
+    if (version() === VERSION) { db.exec('COMMIT'); return; } // another process upgraded it while we waited
+    if (hasUsers()) db.exec(`
       ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'reader';
       ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
       UPDATE users SET role = 'editor' WHERE editor = 1;
@@ -35,4 +37,11 @@ export function migrate(db: DatabaseSync, path: string): void {
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+/** A backup is never written over: an upgrade tried again gets its own. */
+function unused(path: string): string {
+  let free = path;
+  for (let n = 2; existsSync(free); n++) free = `${path}.${n}`;
+  return free;
 }

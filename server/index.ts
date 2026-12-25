@@ -14,10 +14,13 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const store = new SqliteStore(config.database);
 if (!store.users().some((u) => u.role === 'admin' && u.active)) console.log('There is no admin yet. Add one: npm run user -- add <name> --admin');
 if (!existsSync('dist/index.html')) console.log('The pages are not built yet. Run: npm run build');
+// the server itself speaks plain http, so https means there is a proxy in front, and every request comes from it
+const hidden = config.secure && !config.trustProxy;
+if (hidden) console.log('Behind a reverse proxy, set TRUST_PROXY=1 so password tries are counted per visitor.');
 const app = makeApp({
   store, parse: parseInWorker, checkPassword, hashPassword,
   // behind a proxy every request comes from the proxy, which writes the real address last in this header
-  client: (request, env) => (config.trustProxy && request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim())
+  client: (request, env) => hidden ? '' : (config.trustProxy && request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim())
     || (env as { incoming?: IncomingMessage }).incoming?.socket.remoteAddress || '',
   secure: config.secure, origin: config.origin,
   model: config.model && chatModel(config.model.url, config.model.name, config.model.key),

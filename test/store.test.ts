@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -34,6 +34,22 @@ test('a version 1.0 database is upgraded once, with a backup', () => {
   const made = statSync(`${path}.v0.bak`).mtimeMs;
   check();
   assert.equal(statSync(`${path}.v0.bak`).mtimeMs, made);
+});
+test('an earlier backup neither stops the upgrade nor is overwritten', () => {
+  const path = temp();
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password TEXT NOT NULL, editor INTEGER NOT NULL);
+    CREATE TABLE documents (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, added INTEGER NOT NULL, by TEXT NOT NULL, pages TEXT NOT NULL, file BLOB NOT NULL);
+    INSERT INTO users VALUES (1, 'sara', 'h1', 1);
+  `);
+  old.close();
+  writeFileSync(`${path}.v0.bak`, 'earlier');
+  const store = new SqliteStore(path);
+  assert.equal(store.users().length, 1);
+  store.close();
+  assert.equal(readFileSync(`${path}.v0.bak`, 'utf8'), 'earlier');
+  assert.ok(statSync(`${path}.v0.bak.2`).size > 0);
 });
 test('a new database has no backup', () => {
   const path = temp();
