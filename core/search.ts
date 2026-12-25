@@ -20,7 +20,10 @@ export class Index {
   private size = 0;
 
   constructor(all: Passage[] = []) {
-    for (const [doc, passages] of Map.groupBy(all, (p) => p.doc)) this.add(doc, passages);
+    // grouped by hand: the demo also runs on phones that lack Map.groupBy
+    const grouped = new Map<string, Passage[]>();
+    for (const p of all) grouped.set(p.doc, [...(grouped.get(p.doc) ?? []), p]);
+    for (const [doc, passages] of grouped) this.add(doc, passages);
   }
 
   add(doc: string, passages: Passage[]) {

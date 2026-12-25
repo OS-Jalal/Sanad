@@ -1,20 +1,25 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { IncomingMessage } from 'node:http';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { makeApp } from './app.ts';
 import { config } from './config.ts';
 import { chatModel } from './model.ts';
 import { parseInWorker } from './parse.ts';
-import { checkPassword } from './password.ts';
+import { checkPassword, hashPassword } from './password.ts';
 import { SqliteStore } from './sqlite.ts';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const store = new SqliteStore(config.database);
-if (!store.users().length) console.log('There are no users yet. Add one: npm run user -- add <name> --editor');
+if (!store.users().some((u) => u.role === 'admin' && u.active)) console.log('There is no admin yet. Add one: npm run user -- add <name> --admin');
 if (!existsSync('dist/index.html')) console.log('The pages are not built yet. Run: npm run build');
 const app = makeApp({
-  store, parse: parseInWorker, checkPassword, secure: config.secure, origin: config.origin,
+  store, parse: parseInWorker, checkPassword, hashPassword,
+  // behind a proxy every request comes from the proxy, which writes the real address last in this header
+  client: (request, env) => (config.trustProxy && request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim())
+    || (env as { incoming?: IncomingMessage }).incoming?.socket.remoteAddress || '',
+  secure: config.secure, origin: config.origin,
   model: config.model && chatModel(config.model.url, config.model.name, config.model.key),
   log: (error) => console.error(new Date().toISOString(), error instanceof Error ? `${error.name}: ${error.message}` : error),
 });

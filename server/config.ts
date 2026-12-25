@@ -11,6 +11,6 @@ const data = resolve(env.DATA_DIR || 'data');
 mkdirSync(data, { recursive: true, mode: 0o700 });
 
 export const config = {
-  port, host: env.HOST || '127.0.0.1', origin: address.origin, secure: address.protocol === 'https:', database: join(data, 'sanad.db'),
+  port, trustProxy: env.TRUST_PROXY === '1', host: env.HOST || '127.0.0.1', origin: address.origin, secure: address.protocol === 'https:', database: join(data, 'sanad.db'),
   model: env.LLM_URL && env.LLM_MODEL ? { url: env.LLM_URL, name: env.LLM_MODEL, key: env.LLM_KEY } : null,
 };

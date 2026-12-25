@@ -27,29 +27,46 @@ You need Node.js 22.18 or newer.
 ```
 npm ci
 npm run build
-npm run user -- add sara --editor
+npm run user -- add sara --admin
 npm start
 ```
 
-Open http://localhost:4210. Editors can add and delete documents; users added without `--editor` can only read and ask.
+Open http://localhost:4210.
+
+## People and folders
+
+| Role | Can |
+| --- | --- |
+| reader | read, ask and compare |
+| editor | also add, move and delete documents |
+| admin | also manage people and folders, see every folder and the activity log |
+
+`npm run user -- add <name>` adds a reader; `--editor` and `--admin` give the other roles. Running it again for a name sets a new password and role and ends that person's sessions.
+
+Every document is in a folder. The folder «همگانی» is for everyone; other folders can be limited to named members. Search, dates, the calendar, comparison and downloads all follow the same rule.
+
+Managing people and folders has an API (`/api/users`, `/api/folders`, `/api/events`) but no pages yet.
+
+## Upgrading from 1.0
+
+Start the new version on the same `DATA_DIR`. The database is upgraded once, and a copy of the old one is kept beside it as `sanad.db.v0.bak`. Editors stay editors, everyone else becomes a reader, and all documents go to «همگانی». Add an admin with the command above. To go back to 1.0, stop the server, delete `sanad.db`, `sanad.db-wal` and `sanad.db-shm`, and rename the copy to `sanad.db`.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `PORT`, `HOST` | Where the server listens | `4210`, `127.0.0.1` |
 | `PUBLIC_URL` | The address people open. Use `https://` behind a reverse proxy. | `http://localhost:4210` |
 | `DATA_DIR` | The folder of the SQLite database, which also holds the files | `data` |
+| `TRUST_PROXY` | Set to `1` behind a reverse proxy, so password tries are counted per visitor. Only if the proxy sets `X-Forwarded-For`. | off |
 | `LLM_URL`, `LLM_MODEL`, `LLM_KEY` | An OpenAI-compatible API. For Ollama: `http://localhost:11434/v1` | none |
 
 If `LLM_URL` points at an outside service, the question and the matching clauses are sent to it.
 
 ## Security
 
-- Passwords are stored with scrypt. Repeated wrong passwords are locked out. Changing a password ends the old sessions.
+- Passwords are stored with scrypt. Five wrong passwords for a name lock that name out for five minutes, for the address they came from. Changing a password ends the old sessions.
 - Session cookies are `HttpOnly` and `SameSite=Strict`, and requests from other sites are refused.
 - Files are read in a separate thread with limits on size, length and time.
 - A strict content security policy, and no outside scripts, fonts or trackers.
-
-All users of one server see all of its documents. For separate groups, run separate servers.
 
 ## Limits
 

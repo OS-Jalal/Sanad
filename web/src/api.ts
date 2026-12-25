@@ -8,8 +8,8 @@ import type { Span } from '../../core/text.ts';
 declare const __DEMO__: boolean;
 export const DEMO = __DEMO__;
 
-export interface Me { name: string; editor: boolean; model: string | null }
-export interface Summary { id: string; name: string; size: number; added: number; by: string; pages: number; clauses: number }
+export interface Me { name: string; role: 'admin' | 'editor' | 'reader'; editor: boolean; model: string | null }
+export interface Summary { id: string; name: string; folder: string; size: number; added: number; by: string; pages: number; clauses: number }
 export interface FullDoc extends Summary { text: (Clause & { facts: Fact[] })[] }
 export type FoundHit = Hit & { name: string };
 export interface Answer { hits: FoundHit[]; statements: Statement[] | null; error?: string }
@@ -61,5 +61,10 @@ const ERRORS: Record<string, string> = {
   busy: 'سرور مشغول درخواست قبلی است. کمی بعد دوباره امتحان کنید.',
   readers: 'فقط ویرایشگرها می‌توانند سند اضافه یا حذف کنند.',
   gone: 'این سند دیگر وجود ندارد.',
+  admins: 'این کار فقط از مدیر برمی‌آید.',
+  exists: 'این نام قبلاً استفاده شده است.',
+  self: 'نقش و وضعیت خودتان را نمی‌توانید تغییر دهید.',
+  not_empty: 'این پوشه خالی نیست.',
+  public: 'پوشه‌ی همگانی تغییر نمی‌کند.',
 };
 export const message = (error: unknown) => (error instanceof ApiError && ERRORS[error.message]) || 'انجام نشد. دوباره امتحان کنید.';
