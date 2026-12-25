@@ -161,6 +161,8 @@ details form { margin-top: .5rem; }
 .folder-form { display: grid; gap: .75rem; padding-top: .9rem; border-top: 1px solid var(--line); }
 fieldset { border: 1px solid var(--line); border-radius: .6rem; display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: .25rem .9rem .5rem; margin: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: center; }
+.link { display: grid; font-weight: 600; }
+.link input { font-weight: 400; width: 100%; }
 .danger { color: var(--seal); min-height: 2.75rem; }
 .activity li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .activity time { color: var(--soft); font-size: .86rem; }

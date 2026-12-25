@@ -41,7 +41,7 @@ async function startServer() {
   return env.PUBLIC_URL;
 }
 async function startDemo() {
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   return `http://127.0.0.1:${await listen(createServer((request, response) => {
     const path = request.url === '/' ? '/index.html' : request.url;
     try { response.setHeader('Content-Type', types[extname(path)] ?? 'application/octet-stream').end(readFileSync(join(root, 'dist-demo', path))); } catch { response.writeHead(404).end(); }
@@ -71,6 +71,12 @@ async function manage(page, folder, sheet, check) {
   await folders.getByLabel('نام پوشه‌ی تازه').fill('مالی');
   await folders.getByRole('button', { name: 'ساختن پوشه' }).click();
   await folders.getByRole('button', { name: 'ذخیره‌ی مالی' }).waitFor();
+  await page.getByRole('button', { name: 'ساختن لینک تقویم' }).click();
+  const link = await page.getByLabel('لینک تقویم').inputValue();
+  assert.match(await (await fetch(link)).text(), /^BEGIN:VCALENDAR[\s\S]*VEVENT/);
+  await page.getByRole('button', { name: 'باطل کردن لینک' }).click();
+  await page.getByText('لینک باطل شد.').waitFor();
+  assert.equal((await fetch(link)).status, 404);
   await check('settings');
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 760 });
@@ -123,6 +129,14 @@ async function walk(name, options) {
   const contract = readFileSync(join(root, 'test/files/contract.pdf'));
 
   await page.goto(url);
+  // enough for a phone to offer «add to home screen»
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector('link[rel=manifest]');
+    const data = await (await fetch(link.href)).json();
+    const icons = await Promise.all(data.icons.map(async (i) => (await fetch(new URL(i.src, link.href))).headers.get('content-type')));
+    return { name: data.name, display: data.display, icons };
+  });
+  assert.deepEqual(manifest, { name: 'سند', display: 'standalone', icons: ['image/png', 'image/png', 'image/png'] });
   if (real) {
     await page.getByLabel('نام').fill('sara');
     await page.getByLabel('رمز').fill('wrong password');

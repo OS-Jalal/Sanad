@@ -4,7 +4,7 @@ import { day, fa } from './ui.tsx';
 
 const ROLES: Record<Role, string> = { reader: 'خواننده', editor: 'ویرایشگر', admin: 'مدیر' };
 const ACTIONS: Record<string, string> = {
-  login: 'وارد شد', upload: 'سند افزود', delete: 'سند حذف کرد', move: 'سند را جابه‌جا کرد', edit: 'سند را ویرایش کرد', password: 'رمزش را تغییر داد',
+  login: 'وارد شد', upload: 'سند افزود', delete: 'سند حذف کرد', move: 'سند را جابه‌جا کرد', feed: 'لینک تقویم ساخت', edit: 'سند را ویرایش کرد', password: 'رمزش را تغییر داد',
   user_add: 'کاربر ساخت', user_change: 'کاربر را تغییر داد', folder_add: 'پوشه ساخت', folder_change: 'پوشه را تغییر داد', folder_delete: 'پوشه را حذف کرد',
 };
 type Status = { text: string; bad?: boolean } | null;
@@ -15,6 +15,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => Promise<voi
     <div className="view settings">
       <h1>تنظیمات</h1>
       <Password />
+      <Feed />
       {me.role === 'admin' && <Admin me={me} onChange={onChange} />}
     </div>
   );
@@ -40,6 +41,28 @@ function Password() {
         <label>رمز تازه<input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} /></label>
         <button className="main">تغییر رمز</button>
       </form>
+      <Note status={status} />
+    </section>
+  );
+}
+
+function Feed() {
+  const [active, setActive] = useState(false);
+  const [url, setUrl] = useState('');
+  const [status, setStatus] = useState<Status>(null);
+  useEffect(() => { api.feed().then((f) => setActive(f.active), () => {}); }, []);
+  const act = (work: () => Promise<unknown>) => work().catch((e) => setStatus({ text: message(e), bad: true }));
+  return (
+    <section className="card" aria-labelledby="feed-title">
+      <h2 id="feed-title">تقویم مهلت‌ها</h2>
+      <p className="note">با این لینک، تقویم گوشی یا رایانه‌تان تاریخ‌های سندها را خودش به‌روز نگه می‌دارد. هر کس لینک را داشته باشد این تاریخ‌ها و متن بندشان را می‌بیند؛ آن را به کسی ندهید.</p>
+      {url && <label className="link">لینک تقویم<input readOnly dir="ltr" value={url} onFocus={(e) => e.target.select()} /></label>}
+      {url && <p className="note">این لینک فقط همین یک بار نشان داده می‌شود. آن را در برنامه‌ی تقویم، بخش «افزودن تقویم از نشانی»، وارد کنید.</p>}
+      {!url && active && <p>یک لینک فعال دارید. ساختن لینک تازه، قبلی را باطل می‌کند.</p>}
+      <div className="actions">
+        <button type="button" className="main" onClick={() => void act(async () => { setUrl((await api.makeFeed()).url); setActive(true); setStatus(null); })}>ساختن لینک تقویم</button>
+        {active && <button type="button" className="danger" onClick={() => void act(async () => { await api.dropFeed(); setActive(false); setUrl(''); setStatus({ text: 'لینک باطل شد.' }); })}>باطل کردن لینک</button>}
+      </div>
       <Note status={status} />
     </section>
   );
