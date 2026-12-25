@@ -11,7 +11,7 @@ import { compare } from '../core/compare.ts';
 import { calendar, facts, type Fact } from '../core/facts.ts';
 import { FileError, LIMITS } from '../core/parse.ts';
 import { Index } from '../core/search.ts';
-import type { Doc, Store, User } from './store.ts';
+import { PUBLIC, type Doc, type Store, type User } from './store.ts';
 
 export interface Options {
   store: Store;
@@ -77,12 +77,12 @@ export function makeApp(options: Options) {
     // counted before the slow check, so parallel guesses are counted too
     failures.set(name, { count: (failure?.count ?? 0) + 1, until: now + 5 * 60_000 });
     const user = store.user(name);
-    if (!(await options.checkPassword(password, user?.password ?? null)) || !user) throw fail(401, 'login');
+    if (!(await options.checkPassword(password, user?.password ?? null)) || !user?.active) throw fail(401, 'login');
     failures.delete(name);
     const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
     store.addSession(await sha256(token), user.id, now + WEEK);
     setCookie(c, cookie, token, { httpOnly: true, sameSite: 'Strict', secure: options.secure ?? false, path: '/', maxAge: WEEK / 1000 });
-    return c.json({ name: user.name, editor: user.editor });
+    return c.json({ name: user.name });
   });
 
   app.use('/api/*', async (c, next) => {
@@ -92,14 +92,17 @@ export function makeApp(options: Options) {
     c.set('user', user);
     await next();
   });
-  const editor = (c: Context<Env>) => { if (!c.get('user').editor) throw fail(403, 'readers'); };
+  const editor = (c: Context<Env>) => { if (c.get('user').role === 'reader') throw fail(403, 'readers'); };
 
   app.post('/api/logout', async (c) => {
     store.dropSession(await sha256(getCookie(c, cookie) ?? ''));
     deleteCookie(c, cookie, { path: '/', secure: options.secure ?? false });
     return c.json({});
   });
-  app.get('/api/me', (c) => c.json({ name: c.get('user').name, editor: c.get('user').editor, model: model?.name ?? null }));
+  app.get('/api/me', (c) => {
+    const { name, role } = c.get('user');
+    return c.json({ name, role, editor: role !== 'reader', model: model?.name ?? null });
+  });
 
   app.get('/api/documents', (c) => c.json([...library.values()].map(summary)));
   app.post('/api/documents', async (c) => {
@@ -110,7 +113,7 @@ export function makeApp(options: Options) {
     const name = file.name.normalize('NFC').replace(/[\p{Cc}\\/]/gu, '').trim().slice(-150);
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pages = await options.parse(name, bytes);
-    const doc: Doc = { id: crypto.randomUUID(), name, size: bytes.length, added: Date.now(), by: c.get('user').name, pages };
+    const doc: Doc = { id: crypto.randomUUID(), name, size: bytes.length, added: Date.now(), by: c.get('user').name, pages, folder: PUBLIC.id };
     store.addDocument(doc, bytes);
     open(doc);
     reindex();

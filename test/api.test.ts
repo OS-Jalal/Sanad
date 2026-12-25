@@ -33,11 +33,11 @@ function start(store: Store, model: Model | null = null) {
   };
 }
 const stores: Record<string, () => Store> = {
-  memory: () => new MemoryStore([{ id: 1, name: 'editor', password: hash, editor: true }, { id: 2, name: 'reader', password: hash, editor: false }]),
+  memory: () => new MemoryStore([{ id: 1, name: 'editor', password: hash, role: 'editor', active: true }, { id: 2, name: 'reader', password: hash, role: 'reader', active: true }]),
   sqlite: () => {
     const store = new SqliteStore(join(mkdtempSync(join(tmpdir(), 'sanad-')), 'test.db'));
-    store.saveUser('editor', hash, true);
-    store.saveUser('reader', hash, false);
+    store.saveUser('editor', hash, 'editor');
+    store.saveUser('reader', hash, 'reader');
     return store;
   },
 };
@@ -106,7 +106,7 @@ test('password guessing is stopped, also in parallel', async () => {
 test('a new password ends old sessions', async () => {
   const store = stores.sqlite!() as SqliteStore;
   const { call } = await start(store)('reader');
-  store.saveUser('reader', hash, false);
+  store.saveUser('reader', hash, 'reader');
   assert.equal((await call('GET', '/api/me')).status, 401);
 });
 test('bad input gets a clear error', async () => {
