@@ -41,6 +41,50 @@ npm start
 
 Open http://localhost:4210.
 
+### With Docker
+
+The image includes the OCR tools.
+
+```
+docker compose up -d --build
+docker compose exec sanad node server/user.ts add sara --admin
+```
+
+It listens on this computer only. To open it to others, put a reverse proxy with https in front and set `PUBLIC_URL` and `TRUST_PROXY=1`, in the shell or in a `.env` file beside `compose.yaml`.
+
+## Backup and restore
+
+A backup holds every document and password hash, so keep it private. It can be taken while Sanad runs.
+
+```
+npm run backup -- sanad-backup.db
+```
+
+To restore, stop the server first. The database that is replaced is kept beside it.
+
+```
+npm run restore -- sanad-backup.db
+```
+
+With Docker:
+
+```
+docker compose exec sanad node server/maintain.ts backup /data/backup.db
+docker compose cp sanad:/data/backup.db sanad-backup.db
+```
+
+```
+docker compose stop sanad
+docker compose run --rm -v "$PWD/sanad-backup.db:/backup.db:ro" sanad node server/maintain.ts restore /backup.db
+docker compose start sanad
+```
+
+## On phones, and in your calendar
+
+Sanad can be added to the home screen from the browser's menu; it keeps no documents on the device. On the settings page each person can make a private calendar link, which a calendar app follows to stay up to date. It shows the dates of the folders that person sees. Anyone with the link can read them, so it can be taken back at any time, and a new password ends it. The calendar app must be able to reach your server.
+
+Scripts can use the [API](docs/api.md).
+
 ## People and folders
 
 | Role | Can |
@@ -57,7 +101,7 @@ Admins manage people and folders on the settings page, where everyone can also c
 
 ## Upgrading from 1.0
 
-Start the new version on the same `DATA_DIR`. The database is upgraded once, and a copy of the old one is kept beside it as `sanad.db.v0.bak`. Editors stay editors, everyone else becomes a reader, and all documents go to «همگانی». Add an admin with the command above. To go back to 1.0, stop the server, delete `sanad.db`, `sanad.db-wal` and `sanad.db-shm`, and rename the copy to `sanad.db`.
+Take a backup, then start the new version on the same `DATA_DIR`. The database is upgraded once, and a copy of the old one is also kept beside it as `sanad.db.v0.bak`. Editors stay editors, everyone else becomes a reader, and all documents go to «همگانی». Add an admin with the command above. To go back to 1.0, stop the server, delete `sanad.db`, `sanad.db-wal` and `sanad.db-shm`, and rename the copy to `sanad.db`.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |

@@ -1,0 +1,20 @@
+services:
+  sanad:
+    build: .
+    restart: unless-stopped
+    ports:
+      # only this computer; put a reverse proxy with https in front to open it to others
+      - "127.0.0.1:4210:4210"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4210}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_KEY: ${LLM_KEY:-}
+      EMBED_URL: ${EMBED_URL:-}
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_KEY: ${EMBED_KEY:-}
+    volumes:
+      - sanad-data:/data
+volumes:
+  sanad-data:

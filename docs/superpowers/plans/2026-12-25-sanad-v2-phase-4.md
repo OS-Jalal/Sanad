@@ -9,7 +9,7 @@
 - Install on phones: a web app manifest and icons. No service worker, so nothing is stored on the device.
 - `Dockerfile` and `compose.yaml` with the OCR tools. `docs/api.md`. READMEs and pictures updated. Version 2.0.0.
 
-- [ ] 1. Feed and migration
-- [ ] 2. Backup and restore
-- [ ] 3. Manifest and settings page
-- [ ] 4. Docker, docs, pictures
+- [x] 1. Feed and migration
+- [x] 2. Backup and restore
+- [x] 3. Manifest and settings page
+- [x] 4. Docker, docs, pictures
