@@ -29,7 +29,7 @@ const model: Model = {
 const store = new MemoryStore();
 SAMPLES.forEach(({ name, text }, i) => {
   const file = new TextEncoder().encode(text);
-  store.addDocument({ id: `sample-${i}`, name, size: file.length, added: Date.now() - (SAMPLES.length - i) * 86_400_000, by: 'نمونه', pages: text.split('\f'), folder: PUBLIC.id }, file);
+  store.addDocument({ id: `sample-${i}`, name, size: file.length, added: Date.now() - (SAMPLES.length - i) * 86_400_000, by: 'نمونه', pages: text.split('\f'), folder: PUBLIC.id, tags: [], hash: '', ocr: false }, file);
 });
 const app = makeApp({
   store, model, origin: location.origin, visitor: { id: 1, name: 'مهمان', password: '', role: 'editor', active: true },

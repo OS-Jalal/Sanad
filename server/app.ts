@@ -9,9 +9,10 @@ import { answer, type Model } from '../core/answer.ts';
 import { compare } from '../core/compare.ts';
 import { calendar } from '../core/facts.ts';
 import { FileError, LIMITS } from '../core/parse.ts';
+import { fuse } from '../core/search.ts';
 import { canSee } from './access.ts';
 import { adminRoutes } from './admin.ts';
-import { Limiter, newToken, sha256 } from './auth.ts';
+import { fingerprint, Limiter, newToken, sha256 } from './auth.ts';
 import { body, fail, Name, NewPassword, type Env } from './http.ts';
 import { Library, type Entry } from './library.ts';
 import { PUBLIC, type Doc, type Store, type User } from './store.ts';
@@ -25,6 +26,10 @@ export interface Options {
   /** The address a request comes from, for counting password tries. */
   client?: (request: Request, env: unknown) => string;
   model?: Model | null;
+  /** Turns texts into vectors, for search by meaning. */
+  embed?: { name: string; embed: (texts: string[]) => Promise<number[][]> } | null;
+  /** Reads a PDF that holds only pictures of pages. */
+  ocr?: (bytes: Uint8Array) => Promise<string[]>;
   /** Set for https: cookies then travel only over it. */
   secure?: boolean;
   /** The address people open. Requests that change something must come from it. */
@@ -38,17 +43,39 @@ const WEEK = 7 * 86_400_000;
 const Login = z.object({ name: Name, password: z.string().min(1).max(200) });
 const Password = z.object({ current: z.string().min(1).max(200), password: NewPassword });
 const Question = z.object({ question: z.string().trim().min(2).max(500), docs: z.array(z.string().max(60)).max(500).optional() });
-const Move = z.object({ folder: z.string().min(1).max(60) });
+const Change = z.object({
+  folder: z.string().min(1).max(60).optional(),
+  name: z.string().min(1).max(150).optional(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
+}).refine((c) => c.folder !== undefined || c.name !== undefined || c.tags !== undefined);
+const cleanName = (name: string) => name.normalize('NFC').replace(/[\p{Cc}\\/]/gu, '').trim().slice(-150);
 
 export function makeApp(options: Options) {
-  const { store, model = null, visitor } = options;
+  const { store, model = null, embed = null, visitor } = options;
   const cookie = options.secure ? '__Host-sanad' : 'sanad';
   const library = new Library(store.documents());
 
   const limiter = new Limiter();
   const asking = new Set<number>();
-  const summary = ({ doc, clauses: list }: Entry) => ({ id: doc.id, name: doc.name, folder: doc.folder, size: doc.size, added: doc.added, by: doc.by, pages: doc.pages.length, clauses: list.filter((c) => c.label).length });
+  const summary = ({ doc, clauses: list }: Entry) => ({ id: doc.id, name: doc.name, folder: doc.folder, size: doc.size, added: doc.added, by: doc.by, pages: doc.pages.length, clauses: list.filter((c) => c.label).length, tags: doc.tags, ocr: doc.ocr });
   const record = (c: Context<Env>, action: string, target: string) => store.record({ at: Date.now(), user: c.get('user').name, action, target });
+
+  /** Gives a document its vectors, from storage or from the model. Word search works without them. */
+  async function meaning({ doc, passages }: Entry) {
+    if (!embed) return;
+    try {
+      let vectors = store.vectors(doc.id, embed.name);
+      if (vectors?.length !== passages.length) {
+        vectors = [];
+        for (let i = 0; i < passages.length; i += 32) vectors.push(...await embed.embed(passages.slice(i, i + 32).map((p) => `${p.label ?? ''} ${p.text}`)));
+        if (!library.get(doc.id)) return; // deleted while the model worked
+        store.saveVectors(doc.id, embed.name, vectors);
+      }
+      library.setVectors(doc.id, vectors);
+    } catch (error) { options.log?.(error); }
+  }
+  // documents added before the model was set, one after another, without holding up the start
+  if (embed) void (async () => { for (const e of library.all()) await meaning(e); })();
 
   // folders are read on every request, so a change of access counts at once
   const seen = (c: Context<Env>) => new Map(store.folders().filter((f) => canSee(c.get('user'), f)).map((f) => [f.id, f]));
@@ -139,14 +166,30 @@ export function makeApp(options: Options) {
     const folder = form?.get('folder') ?? PUBLIC.id;
     if (!(file instanceof File) || typeof folder !== 'string') throw fail(400, 'bad_request');
     target(c, folder);
-    const name = file.name.normalize('NFC').replace(/[\p{Cc}\\/]/gu, '').trim().slice(-150);
+    const name = cleanName(file.name);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const pages = await options.parse(name, bytes);
-    target(c, folder); // reading takes time, and the folder may have changed
-    const doc: Doc = { id: crypto.randomUUID(), name, size: bytes.length, added: Date.now(), by: c.get('user').name, pages, folder };
+    const hash = await fingerprint(bytes);
+    // only among what this person sees, so that nothing hidden is given away
+    const unique = () => { if (visible(c).some((e) => e.doc.hash === hash)) throw fail(409, 'duplicate'); };
+    unique();
+    let pages: string[];
+    let ocr = false;
+    try {
+      pages = await options.parse(name, bytes);
+    } catch (error) {
+      if (!(error instanceof FileError && error.message === 'no_text' && /\.pdf$/i.test(name) && options.ocr)) throw error;
+      pages = await options.ocr(bytes);
+      ocr = true;
+    }
+    // reading takes time: the folder may have changed, and the same file may have arrived meanwhile
+    target(c, folder);
+    unique();
+    const doc: Doc = { id: crypto.randomUUID(), name, size: bytes.length, added: Date.now(), by: c.get('user').name, pages, folder, tags: [], hash, ocr };
     store.addDocument(doc, bytes);
     record(c, 'upload', name);
-    return c.json(summary(library.add(doc)), 201);
+    const added = library.add(doc);
+    await meaning(added);
+    return c.json(summary(added), 201);
   });
   app.get('/api/documents/:id', (c) => {
     const found = entry(c, c.req.param('id'));
@@ -161,12 +204,21 @@ export function makeApp(options: Options) {
   });
   app.patch('/api/documents/:id', async (c) => {
     editor(c);
-    const { folder } = await body(c, Move);
+    const { folder, name, tags } = await body(c, Change);
     const found = entry(c, c.req.param('id'));
-    target(c, folder);
-    store.moveDocument(found.doc.id, folder);
-    found.doc.folder = folder;
-    record(c, 'move', found.doc.name);
+    if (folder !== undefined) target(c, folder);
+    let renamed: string | undefined;
+    if (name !== undefined) {
+      renamed = cleanName(name);
+      if (!renamed) throw fail(400, 'bad_request');
+      // the extension says what the downloaded file is, so it stays
+      const extension = /\.(pdf|docx|txt|md)$/i.exec(found.doc.name)?.[0] ?? '';
+      if (!renamed.toLowerCase().endsWith(extension.toLowerCase())) renamed += extension;
+    }
+    const change = { ...(folder !== undefined && { folder }), ...(renamed && { name: renamed }), ...(tags && { tags: [...new Set(tags)] }) };
+    store.updateDocument(found.doc.id, change);
+    Object.assign(found.doc, change);
+    record(c, folder !== undefined ? 'move' : 'edit', found.doc.name);
     return c.json(summary(found));
   });
   app.delete('/api/documents/:id', (c) => {
@@ -181,7 +233,16 @@ export function makeApp(options: Options) {
   app.post('/api/ask', async (c) => {
     const { question, docs } = await body(c, Question);
     const allowed = visible(c).map((e) => e.doc.id).filter((id) => !docs?.length || docs.includes(id));
-    const hits = library.index.search(question, { docs: allowed });
+    store.addHistory(c.get('user').id, question, Date.now());
+    let hits = library.index.search(question, { docs: allowed });
+    if (embed && allowed.length) {
+      try {
+        const [vector] = await embed.embed([question]);
+        // the folders are read again: the model takes time
+        const still = new Set(visible(c).map((e) => e.doc.id));
+        hits = fuse(hits, library.nearest(vector!, allowed.filter((id) => still.has(id)))).filter((h) => still.has(h.doc));
+      } catch (error) { options.log?.(error); }
+    }
     const found = hits.map((h) => ({ ...h, name: library.get(h.doc)!.doc.name }));
     if (!model || !hits.length) return c.json({ hits: found, statements: null });
     const { id } = c.get('user');
@@ -195,6 +256,12 @@ export function makeApp(options: Options) {
     } finally {
       asking.delete(id);
     }
+  });
+
+  app.get('/api/history', (c) => c.json(store.history(c.get('user').id)));
+  app.delete('/api/history', (c) => {
+    store.clearHistory(c.get('user').id);
+    return c.json({});
   });
 
   const dates = (c: Context<Env>) => visible(c).flatMap(({ doc, clauses: list }) => list.flatMap((clause, i) => clause.facts.map((fact) => ({

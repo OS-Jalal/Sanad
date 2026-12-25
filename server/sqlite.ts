@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from './migrate.ts';
-import { KEPT_EVENTS, PUBLIC, type Activity, type Doc, type Folder, type Role, type Store, type User } from './store.ts';
+import { KEPT_EVENTS, KEPT_QUESTIONS, PUBLIC, type Activity, type Asked, type Doc, type DocChange, type Folder, type Role, type Store, type User } from './store.ts';
 
 type Row = Record<string, unknown>;
 const toUser = (row: Row | undefined): User | null => (row ? { id: Number(row.id), name: String(row.name), password: String(row.password), role: row.role as Role, active: Boolean(row.active) } : null);
@@ -57,14 +57,31 @@ export class SqliteStore implements Store {
   }
   deleteFolder(id: string) { return id !== PUBLIC.id && this.db.prepare('DELETE FROM folders WHERE id = ?').run(id).changes > 0; }
   documents(): Doc[] {
-    return this.db.prepare('SELECT id, name, size, added, by, pages, folder FROM documents ORDER BY added').all().map((row) => ({
-      id: String(row.id), name: String(row.name), size: Number(row.size), added: Number(row.added), by: String(row.by), pages: JSON.parse(String(row.pages)) as string[], folder: String(row.folder),
+    return this.db.prepare('SELECT id, name, size, added, by, pages, folder, tags, hash, ocr FROM documents ORDER BY added').all().map((row) => ({
+      id: String(row.id), name: String(row.name), size: Number(row.size), added: Number(row.added), by: String(row.by), pages: JSON.parse(String(row.pages)) as string[], folder: String(row.folder), tags: JSON.parse(String(row.tags)) as string[], hash: String(row.hash), ocr: Boolean(row.ocr),
     }));
   }
   addDocument(doc: Doc, file: Uint8Array) {
-    this.db.prepare('INSERT INTO documents (id, name, size, added, by, pages, file, folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(doc.id, doc.name, doc.size, doc.added, doc.by, JSON.stringify(doc.pages), file, doc.folder);
+    this.db.prepare('INSERT INTO documents (id, name, size, added, by, pages, file, folder, tags, hash, ocr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(doc.id, doc.name, doc.size, doc.added, doc.by, JSON.stringify(doc.pages), file, doc.folder, JSON.stringify(doc.tags), doc.hash, Number(doc.ocr));
   }
-  moveDocument(id: string, folder: string) { this.db.prepare('UPDATE documents SET folder = ? WHERE id = ?').run(folder, id); }
+  updateDocument(id: string, { folder, name, tags }: DocChange) {
+    this.db.prepare('UPDATE documents SET folder = coalesce(?, folder), name = coalesce(?, name), tags = coalesce(?, tags) WHERE id = ?')
+      .run(folder ?? null, name ?? null, tags ? JSON.stringify(tags) : null, id);
+  }
+  addHistory(userId: number, question: string, at: number) {
+    // a new row each time, so that the newest is first even within one millisecond
+    this.db.prepare('INSERT OR REPLACE INTO history VALUES (?, ?, ?)').run(userId, question, at);
+    this.db.prepare('DELETE FROM history WHERE user_id = ? AND rowid NOT IN (SELECT rowid FROM history WHERE user_id = ? ORDER BY rowid DESC LIMIT ?)').run(userId, userId, KEPT_QUESTIONS);
+  }
+  history(userId: number): Asked[] {
+    return this.db.prepare('SELECT question, at FROM history WHERE user_id = ? ORDER BY rowid DESC').all(userId).map((r) => ({ question: String(r.question), at: Number(r.at) }));
+  }
+  clearHistory(userId: number) { this.db.prepare('DELETE FROM history WHERE user_id = ?').run(userId); }
+  saveVectors(docId: string, model: string, vectors: number[][]) { this.db.prepare('INSERT OR REPLACE INTO vectors VALUES (?, ?, ?)').run(docId, model, JSON.stringify(vectors)); }
+  vectors(docId: string, model: string) {
+    const row = this.db.prepare('SELECT data FROM vectors WHERE doc_id = ? AND model = ?').get(docId, model);
+    return row ? (JSON.parse(String(row.data)) as number[][]) : null;
+  }
   file(id: string) { return (this.db.prepare('SELECT file FROM documents WHERE id = ?').get(id)?.file as Uint8Array | undefined) ?? null; }
   deleteDocument(id: string) { return this.db.prepare('DELETE FROM documents WHERE id = ?').run(id).changes > 0; }
   record({ at, user, action, target }: Activity) {

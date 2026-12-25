@@ -1,7 +1,8 @@
 /** Secrets for sessions, and the count of password tries. */
 const WINDOW = 5 * 60_000;
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-export const sha256 = async (text: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+export const fingerprint = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())));
+export const sha256 = (text: string) => fingerprint(new TextEncoder().encode(text));
 export const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 
 export class Limiter {

@@ -81,6 +81,18 @@ export class Index {
   }
 }
 
+/** Merges two rankings by rank alone, since their scores cannot be compared (reciprocal rank fusion). */
+export function fuse(words: Hit[], meaning: Hit[], limit = 8): Hit[] {
+  const merged = new Map<string, Hit>();
+  for (const list of [words, meaning]) list.forEach((hit, rank) => {
+    const key = `${hit.doc}/${hit.index}`;
+    const found = merged.get(key) ?? { ...hit, score: 0 }; // the word search comes first and keeps its marks
+    found.score += 1 / (60 + rank + 1);
+    merged.set(key, found);
+  });
+  return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
 function spans(text: string, wanted: Set<string>): Span[] {
   const map = mapped(text);
   return terms(map).filter((t) => wanted.has(t.term)).map((t) => back(map, t.start, t.end));
