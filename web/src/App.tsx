@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, DEMO, message, startDemo, type Me, type Summary } from './api.ts';
+import { api, ApiError, DEMO, message, startDemo, type Folder, type Me, type Summary } from './api.ts';
 import { Ask } from './Ask.tsx';
 import { Compare } from './Compare.tsx';
 import { Documents } from './Documents.tsx';
 import { Facts } from './Facts.tsx';
 import { Home } from './Home.tsx';
 import { Reader } from './Reader.tsx';
+import { Settings } from './Settings.tsx';
 import { go, Shell, useView, type View } from './shell.tsx';
 import type { Place } from './ui.tsx';
 
@@ -50,13 +51,20 @@ function Login({ onEnter }: { onEnter: () => void }) {
 }
 
 function Desk({ me, onLeave }: { me: Me; onLeave: () => void }) {
-  const view = useView();
+  const asked = useView();
+  const view: View = DEMO && asked === 'settings' ? '' : asked; // the demo has no accounts to set
   const [docs, setDocs] = useState<Summary[] | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [place, setPlace] = useState<Place | null>(null);
   const [request, setRequest] = useState<{ question: string; n: number } | null>(null);
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
-    try { setDocs(await api.documents()); setError(''); } catch (e) {
+    try {
+      const [list, places] = await Promise.all([api.documents(), api.folders()]);
+      setDocs(list);
+      setFolders(places);
+      setError('');
+    } catch (e) {
       if (e instanceof ApiError && e.message === 'signed_out') onLeave(); else setError(message(e));
     }
   }, [onLeave]);
@@ -66,13 +74,14 @@ function Desk({ me, onLeave }: { me: Me; onLeave: () => void }) {
   // every view stays mounted, so a question is still there after a look at the dates
   const panel = (name: View, content: ReactNode) => <div className={`view ${name || 'home'}`} hidden={view !== name}>{content}</div>;
   return (
-    <Shell view={view} who={DEMO ? 'نسخه‌ی نمایشی' : me.name} {...(!DEMO && { onLeave: () => void leave() })}>
+    <Shell view={view} who={DEMO ? 'نسخه‌ی نمایشی' : me.name} settings={!DEMO} {...(!DEMO && { onLeave: () => void leave() })}>
       {error && <p className="error" role="alert">{error}</p>}
       {docs && panel('', <Home docs={docs} demo={DEMO} onAsk={askFor} onOpen={setPlace} />)}
       {panel('ask', <Ask me={me} docs={docs ?? []} request={request} onOpen={setPlace} />)}
-      {panel('documents', <Documents me={me} docs={docs} onChange={refresh} onOpen={(doc) => setPlace({ doc, clause: null, page: 0, quote: '' })} />)}
+      {panel('documents', <Documents me={me} docs={docs} folders={folders} onChange={refresh} onOpen={(doc) => setPlace({ doc, clause: null, page: 0, quote: '' })} />)}
       {docs && panel('facts', <Facts docs={docs} onOpen={setPlace} />)}
       {docs && panel('compare', <Compare docs={docs} />)}
+      {!DEMO && view === 'settings' && <Settings me={me} onChange={refresh} />}
       {place && <Reader place={place} onClose={() => setPlace(null)} />}
     </Shell>
   );

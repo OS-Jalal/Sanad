@@ -15,6 +15,12 @@ export type FoundHit = Hit & { name: string };
 export interface Answer { hits: FoundHit[]; statements: Statement[] | null; error?: string }
 export interface FoundFact { doc: string; name: string; clause: number; label: string | null; page: number; text: string; type: Fact['type']; span: Span; date: string | null }
 
+export interface Folder { id: string; name: string; everyone: boolean; members?: number[] }
+export type Role = Me['role'];
+export interface Person { id: number; name: string; role: Role; active: boolean }
+export interface Activity { at: number; user: string; action: string; target: string }
+export type FolderBody = { name: string; everyone: boolean; members: number[] };
+
 export class ApiError extends Error {}
 let send: (path: string, init: RequestInit) => Promise<Response> = (path, init) => fetch(path, init);
 export async function startDemo() { if (__DEMO__) send = (await import('./demo.ts')).send; }
@@ -37,7 +43,17 @@ export const api = {
   documents: () => json<Summary[]>('GET', '/api/documents'),
   document: (id: string) => json<FullDoc>('GET', `/api/documents/${id}`),
   remove: (id: string) => json<object>('DELETE', `/api/documents/${id}`),
-  upload: (file: File) => { const form = new FormData(); form.set('file', file); return json<Summary>('POST', '/api/documents', form); },
+  upload: (file: File, folder: string) => { const form = new FormData(); form.set('file', file); form.set('folder', folder); return json<Summary>('POST', '/api/documents', form); },
+  move: (id: string, folder: string) => json<Summary>('PATCH', `/api/documents/${id}`, { folder }),
+  folders: () => json<Folder[]>('GET', '/api/folders'),
+  addFolder: (body: FolderBody) => json<Folder>('POST', '/api/folders', body),
+  saveFolder: (id: string, body: FolderBody) => json<Folder>('PATCH', `/api/folders/${id}`, body),
+  removeFolder: (id: string) => json<object>('DELETE', `/api/folders/${id}`),
+  people: () => json<Person[]>('GET', '/api/users'),
+  addPerson: (name: string, password: string, role: Role) => json<Person>('POST', '/api/users', { name, password, role }),
+  savePerson: (id: number, change: { role?: Role; active?: boolean; password?: string }) => json<Person>('PATCH', `/api/users/${id}`, change),
+  activity: () => json<Activity[]>('GET', '/api/events'),
+  changePassword: (current: string, password: string) => json<object>('POST', '/api/password', { current, password }),
   ask: (question: string, docs: string[]) => json<Answer>('POST', '/api/ask', { question, docs }),
   facts: () => json<FoundFact[]>('GET', '/api/facts'),
   compare: (before: string, after: string) => json<Row[]>('GET', `/api/compare?${new URLSearchParams({ before, after })}`),

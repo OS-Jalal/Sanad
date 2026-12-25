@@ -45,7 +45,7 @@ Open http://localhost:4210.
 
 Every document is in a folder. The folder «همگانی» is for everyone; other folders can be limited to named members. Search, dates, the calendar, comparison and downloads all follow the same rule.
 
-Managing people and folders has an API (`/api/users`, `/api/folders`, `/api/events`) but no pages yet.
+Admins manage people and folders on the settings page, where everyone can also change their own password.
 
 ## Upgrading from 1.0
 

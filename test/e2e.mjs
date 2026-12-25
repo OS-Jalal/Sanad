@@ -32,7 +32,7 @@ async function startServer() {
   const port = await listen(probe);
   probe.close();
   const env = { ...process.env, PORT: String(port), PUBLIC_URL: `http://127.0.0.1:${port}`, DATA_DIR: mkdtempSync(join(tmpdir(), 'sanad-e2e-')), LLM_URL: `http://127.0.0.1:${await listen(model)}/v1`, LLM_MODEL: 'stand-in' };
-  const user = spawn(process.execPath, ['server/user.ts', 'add', 'sara', '--editor'], { cwd: root, env, stdio: ['pipe', 'ignore', 'inherit'] });
+  const user = spawn(process.execPath, ['server/user.ts', 'add', 'sara', '--admin'], { cwd: root, env, stdio: ['pipe', 'ignore', 'inherit'] });
   user.stdin.end(`${password}\n`);
   assert.equal(await new Promise((resolve) => { user.on('exit', resolve); }), 0);
   const server = spawn(process.execPath, ['server/index.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -53,6 +53,60 @@ const url = real ? await startServer() : target === 'demo' ? await startDemo() :
 const browser = await chromium.launch(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : { channel: 'chrome' });
 stops.push(() => browser.close());
 
+async function signIn(page, name, secret) {
+  await page.getByRole('button', { name: 'ورود' }).waitFor(); // signing out takes a moment
+  await page.getByLabel('نام', { exact: true }).fill(name);
+  await page.getByLabel('رمز', { exact: true }).fill(secret);
+  await page.getByRole('button', { name: 'ورود' }).click();
+}
+/** An admin closes a folder to a new reader, who then signs in and does not see what is in it. */
+async function manage(page, folder, sheet, check) {
+  await page.getByRole('link', { name: 'تنظیمات' }).click();
+  const folders = page.getByRole('region', { name: 'پوشه‌ها' });
+  const people = page.getByRole('region', { name: 'کاربران' });
+  await people.getByLabel('نام کاربر تازه').fill('reza');
+  await people.getByLabel('رمز کاربر تازه').fill('first password 1');
+  await people.getByRole('button', { name: 'ساختن کاربر' }).click();
+  await people.getByText('reza', { exact: true }).waitFor();
+  await folders.getByLabel('نام پوشه‌ی تازه').fill('مالی');
+  await folders.getByRole('button', { name: 'ساختن پوشه' }).click();
+  await folders.getByRole('button', { name: 'ذخیره‌ی مالی' }).waitFor();
+  await check('settings');
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await check('settings-phone');
+  await page.setViewportSize(wide);
+
+  await sheet('سندها');
+  await folder.getByLabel('پوشه‌ی قرارداد کار نمونه').selectOption({ label: 'مالی' });
+  await folder.getByText('جابه‌جا شد.').waitFor();
+  await folder.getByRole('button', { name: 'مالی', exact: true }).click();
+  assert.equal(await folder.getByRole('listitem').count(), 1);
+  await folder.getByRole('button', { name: 'همه', exact: true }).click();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await check('documents-phone');
+  await page.setViewportSize(wide);
+
+  await page.getByRole('button', { name: 'خروج' }).click();
+  await signIn(page, 'reza', 'first password 1');
+  await sheet('سندها');
+  await folder.getByRole('listitem').nth(2).waitFor();
+  assert.equal(await folder.getByRole('listitem').count(), 3);
+  assert.equal(await folder.getByRole('button', { name: /^حذف/ }).count(), 0);
+  await page.getByRole('link', { name: 'تنظیمات' }).click();
+  assert.equal(await page.getByRole('region', { name: 'کاربران' }).count(), 0);
+  await page.getByLabel('رمز فعلی').fill('first password 1');
+  await page.getByLabel('رمز تازه', { exact: true }).fill('second password 2');
+  await page.getByRole('button', { name: 'تغییر رمز' }).click();
+  await page.getByText('رمز تغییر کرد.').waitFor();
+  await page.getByRole('button', { name: 'خروج' }).click();
+
+  await signIn(page, 'sara', password);
+  await page.getByRole('link', { name: 'تنظیمات' }).click();
+  await page.getByRole('region', { name: 'فعالیت‌ها' }).getByText('reza').first().waitFor();
+  await page.getByRole('button', { name: 'خروج' }).click();
+  await page.getByRole('button', { name: 'ورود' }).waitFor();
+}
 async function walk(name, options) {
   const page = await browser.newPage(options);
   const bad = [];
@@ -86,6 +140,9 @@ async function walk(name, options) {
   await folder.getByRole('listitem').nth(3).waitFor();
   assert.equal(await folder.getByRole('listitem').count(), 4);
   await check('documents');
+  await folder.getByLabel('جستجوی نام سند').fill('اجاره');
+  assert.equal(await folder.getByRole('listitem').count(), 2);
+  await folder.getByLabel('جستجوی نام سند').fill('');
 
   // home leads to the answer
   await sheet('خانه');
@@ -117,6 +174,13 @@ async function walk(name, options) {
   assert.match(await reader.locator('u').first().textContent(), /در هر سال ۲۶ روز کاری مرخصی/);
   await page.waitForTimeout(1100);
   await check('reader');
+  // search inside the document and jump to a clause
+  await reader.getByLabel('جستجو در این سند').fill('محرمانه');
+  await reader.locator('mark').first().waitFor();
+  await reader.getByRole('button', { name: 'مورد بعدی' }).click();
+  await reader.locator('mark.now').waitFor();
+  await reader.getByLabel('رفتن به بند').selectOption({ label: 'ماده ۷' });
+  await reader.locator('.jumped', { hasText: 'پایان همکاری' }).waitFor();
   const [file] = await Promise.all([page.waitForEvent('download'), reader.getByRole('button', { name: 'دریافت فایل' }).click()]);
   assert.equal(readFileSync(await file.path(), 'utf8'), SAMPLES[0].text);
   await page.keyboard.press('Escape');
@@ -154,10 +218,7 @@ async function walk(name, options) {
   await page.locator('.row.same').first().waitFor();
   await sheet('پرسش');
   assert.equal(await page.getByLabel('از سندها بپرسید').inputValue(), 'جریمه‌ی نقض محرمانگی');
-  if (real) {
-    await page.getByRole('button', { name: 'خروج' }).click();
-    await page.getByRole('button', { name: 'ورود' }).waitFor();
-  }
+  if (real) await manage(page, folder, sheet, check);
   assert.deepEqual(bad, []);
   console.log(`${name}: OK`);
   await page.close();

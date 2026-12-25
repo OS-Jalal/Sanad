@@ -8,8 +8,8 @@
 
 **Layout:** wide: sidebar at the start side; tablet: narrow rail; phone: bottom bar. Views stay mounted and are chosen by the address (`#/ask`).
 
-- [ ] 1. Shell, home, ask, documents; other views carried over. `test/e2e.mjs` updated first.
-- [ ] Checkpoint: screenshots of home and ask on phone and laptop, for approval of the look.
-- [ ] 2. Documents: folders, search, upload progress. Deadlines and compare redesigned.
-- [ ] 3. Reader: full screen on phone, search inside the document, clause list.
-- [ ] 4. Settings (own password, theme) and administration (people, folders, activity).
+- [x] 1. Shell, home, ask, documents; other views carried over. `test/e2e.mjs` updated first.
+- [x] Checkpoint: screenshots of home and ask on phone and laptop, for approval of the look.
+- [x] 2. Documents: folders, search, upload progress. Deadlines and compare redesigned.
+- [x] 3. Reader: full screen on phone, search inside the document, clause list.
+- [x] 4. Settings (own password, theme) and administration (people, folders, activity).

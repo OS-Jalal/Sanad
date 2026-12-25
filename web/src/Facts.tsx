@@ -21,7 +21,7 @@ export function Facts({ docs, onOpen }: { docs: Summary[]; onOpen: (place: Place
   );
   const group = (list: typeof dates, name: string) => list.length > 0 && (
     <section><h2>{name}</h2><ol className="dates">{list.map((f, i) => (
-      <li key={i}><p className="when"><b>{day(f.date!)}</b><span>{distance(f.left!)}</span></p><ul>{row(f, 0)}</ul></li>
+      <li key={i} className={f.left >= 0 && f.left <= 30 ? 'soon' : ''}><p className="when"><b>{day(f.date)}</b><span>{distance(f.left)}</span></p><ul>{row(f, 0)}</ul></li>
     ))}</ol></section>
   );
   if (error) return <p className="error" role="alert">{error}</p>;
