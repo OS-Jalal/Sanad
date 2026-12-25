@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { FileError, parseFile } from '../core/parse.ts';
 import { fuse, type Hit } from '../core/search.ts';
 import { normalize } from '../core/text.ts';
 import { makeApp, type Options } from '../server/app.ts';
+import { embedder } from '../server/embed.ts';
 import { findOcr } from '../server/ocr.ts';
 import { checkPassword, hashPassword } from '../server/password.ts';
 import { SqliteStore } from '../server/sqlite.ts';
@@ -108,6 +110,24 @@ test('meaning search fills in after a restart and gives way when the model fails
   assert.equal((await broken.upload('a.txt', 'ماده ۱: دستمزد ماهانه')).status, 201);
   assert.equal((await broken.json('POST', '/api/ask', { question: 'دستمزد' })).hits.length, 1);
   assert.ok(errors.length > 0);
+});
+test('the embedding client keeps the order of the texts and refuses a wrong answer', async () => {
+  let reply = { data: [{ index: 1, embedding: [2] }, { index: 0, embedding: [1] }] };
+  let sent: unknown;
+  const server = createServer((request, response) => {
+    let text = '';
+    request.on('data', (d) => { text += d; }).on('end', () => {
+      sent = [request.url, request.headers.authorization, JSON.parse(text)];
+      response.end(JSON.stringify(reply));
+    });
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  const model = embedder(`http://127.0.0.1:${(server.address() as { port: number }).port}/v1/`, 'm', 'k');
+  assert.deepEqual(await model.embed(['a', 'b']), [[1], [2]]);
+  assert.deepEqual(sent, ['/v1/embeddings', 'Bearer k', { model: 'm', input: ['a', 'b'] }]);
+  reply = { data: [{ index: 0, embedding: [1] }] };
+  await assert.rejects(model.embed(['a', 'b']));
+  server.close();
 });
 test('two rankings are merged by rank', () => {
   const hit = (doc: string, spans: [number, number][] = []): Hit => ({ doc, index: 0, label: null, page: 1, text: doc, score: 9, spans });

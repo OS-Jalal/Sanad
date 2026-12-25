@@ -12,7 +12,15 @@ Ask your contracts and company rules a question in Persian and see the exact cla
 - **Dates and amounts.** Dates, deadlines, amounts and percentages are pulled out of all documents. The dates can be added to a calendar as an `.ics` file.
 - **Compare.** Two versions of a contract, clause by clause, with changed words marked. Moved and renumbered clauses are matched by their text.
 
-It reads PDF, Word (`.docx`), `.txt` and `.md`, and knows ماده, بند, تبصره, فصل and numbered clauses.
+It reads PDF, Word (`.docx`), `.txt` and `.md`, and knows ماده, بند, تبصره, فصل and numbered clauses. Documents can be renamed and tagged, each person sees their own recent questions, and answers and comparisons can be printed or saved as PDF.
+
+## Optional: search by meaning
+
+Set `EMBED_URL` and `EMBED_MODEL` to an OpenAI-compatible embeddings API (for Ollama: `http://localhost:11434/v1` and a multilingual embedding model). Sanad then finds passages that say the same thing in other words, together with the word search. The text of the documents and the questions is sent to that address, so keep it on your own machine if they must not leave it.
+
+## Optional: scanned PDFs
+
+If `tesseract` with the Persian language and `pdftoppm` are installed (`apt install tesseract-ocr tesseract-ocr-fas poppler-utils`), a PDF with no text in it is read from its pictures, up to 100 pages, one file at a time. It takes some seconds a page, and it makes mistakes, especially in digits; such documents are marked. `OCR=0` turns this off.
 
 ## Answers you can check
 
@@ -57,6 +65,8 @@ Start the new version on the same `DATA_DIR`. The database is upgraded once, and
 | `PUBLIC_URL` | The address people open. Use `https://` behind a reverse proxy. | `http://localhost:4210` |
 | `DATA_DIR` | The folder of the SQLite database, which also holds the files | `data` |
 | `TRUST_PROXY` | Set to `1` behind a reverse proxy, so password tries are counted per visitor. Only if the proxy sets `X-Forwarded-For`. | off |
+| `EMBED_URL`, `EMBED_MODEL`, `EMBED_KEY` | An embeddings API, for search by meaning | none |
+| `OCR` | `0` turns off reading of scanned PDFs | on when the tools are there |
 | `LLM_URL`, `LLM_MODEL`, `LLM_KEY` | An OpenAI-compatible API. For Ollama: `http://localhost:11434/v1` | none |
 
 If `LLM_URL` points at an outside service, the question and the matching clauses are sent to it.
@@ -70,7 +80,7 @@ If `LLM_URL` points at an outside service, the question and the matching clauses
 
 ## Limits
 
-- Scanned PDFs need OCR first.
+- Without the OCR tools, scanned PDFs are refused. A PDF with some typed and some scanned pages is read for its typed pages only.
 - Clause numbers that Word generates by itself are not in the file's text, so they are not recognised. Typed numbers are.
 - Dates and amounts are found by pattern and some can be missed.
 

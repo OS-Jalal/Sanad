@@ -9,7 +9,7 @@ declare const __DEMO__: boolean;
 export const DEMO = __DEMO__;
 
 export interface Me { name: string; role: 'admin' | 'editor' | 'reader'; editor: boolean; model: string | null }
-export interface Summary { id: string; name: string; folder: string; size: number; added: number; by: string; pages: number; clauses: number }
+export interface Summary { id: string; name: string; folder: string; size: number; added: number; by: string; pages: number; clauses: number; tags: string[]; ocr: boolean }
 export interface FullDoc extends Summary { text: (Clause & { facts: Fact[] })[] }
 export type FoundHit = Hit & { name: string };
 export interface Answer { hits: FoundHit[]; statements: Statement[] | null; error?: string }
@@ -44,6 +44,9 @@ export const api = {
   document: (id: string) => json<FullDoc>('GET', `/api/documents/${id}`),
   remove: (id: string) => json<object>('DELETE', `/api/documents/${id}`),
   upload: (file: File, folder: string) => { const form = new FormData(); form.set('file', file); form.set('folder', folder); return json<Summary>('POST', '/api/documents', form); },
+  edit: (id: string, change: { name?: string; tags?: string[] }) => json<Summary>('PATCH', `/api/documents/${id}`, change),
+  history: () => json<{ question: string; at: number }[]>('GET', '/api/history'),
+  clearHistory: () => json<object>('DELETE', '/api/history'),
   move: (id: string, folder: string) => json<Summary>('PATCH', `/api/documents/${id}`, { folder }),
   folders: () => json<Folder[]>('GET', '/api/folders'),
   addFolder: (body: FolderBody) => json<Folder>('POST', '/api/folders', body),
@@ -77,6 +80,7 @@ const ERRORS: Record<string, string> = {
   busy: 'سرور مشغول درخواست قبلی است. کمی بعد دوباره امتحان کنید.',
   readers: 'فقط ویرایشگرها می‌توانند سند اضافه یا حذف کنند.',
   gone: 'این سند دیگر وجود ندارد.',
+  duplicate: 'این فایل قبلاً اضافه شده است.',
   admins: 'این کار فقط از مدیر برمی‌آید.',
   exists: 'این نام قبلاً استفاده شده است.',
   self: 'نقش و وضعیت خودتان را نمی‌توانید تغییر دهید.',

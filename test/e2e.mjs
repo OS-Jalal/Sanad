@@ -143,6 +143,16 @@ async function walk(name, options) {
   await folder.getByLabel('جستجوی نام سند').fill('اجاره');
   assert.equal(await folder.getByRole('listitem').count(), 2);
   await folder.getByLabel('جستجوی نام سند').fill('');
+  // rename and tag, then filter by the tag
+  await folder.getByRole('button', { name: 'ویرایش آیین‌نامه‌ی دورکاری', exact: true }).click();
+  await folder.getByLabel('نام سند', { exact: true }).fill('دورکاری ۱۴۰۵');
+  await folder.getByLabel('برچسب‌ها').fill('منابع انسانی، داخلی');
+  await folder.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  await folder.getByText('ذخیره شد.').waitFor();
+  await folder.getByRole('button', { name: 'داخلی', exact: true }).click();
+  assert.equal(await folder.getByRole('listitem').count(), 1);
+  await folder.getByRole('button', { name: 'داخلی', exact: true }).click();
+  assert.equal(await folder.getByRole('listitem').count(), 4);
 
   // home leads to the answer
   await sheet('خانه');
@@ -167,6 +177,17 @@ async function walk(name, options) {
   const answer = page.locator('.answer');
   await answer.waitFor();
   if (real) await answer.getByText('مدرکی در سندها پیدا نشد').waitFor();
+  // the question is kept, and the answer can be printed
+  await page.getByText('پرسش‌های پیشین').click();
+  await page.getByRole('region', { name: 'پرسش‌های پیشین' }).getByRole('button', { name: 'چند روز مرخصی دارم؟' }).waitFor();
+  await page.getByText('پرسش‌های پیشین').click();
+  await page.evaluate(() => { window.print = () => { document.title = 'printed'; }; });
+  await page.getByRole('button', { name: 'چاپ یا ذخیره‌ی PDF' }).click();
+  assert.equal(await page.title(), 'printed');
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.getByRole('navigation').isVisible(), false);
+  await answer.waitFor();
+  await page.emulateMedia({ media: 'screen' });
   await check('ask');
   await answer.getByRole('button', { name: /ماده ۵/ }).first().click();
   const reader = page.getByRole('dialog');

@@ -46,6 +46,8 @@ export function Compare({ docs }: { docs: Summary[] }) {
       {!ready && <p>{before && before === after ? 'دو سند متفاوت انتخاب کنید.' : 'دو نسخه‌ی یک سند را انتخاب کنید تا تفاوت بندهایشان را ببینید.'}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {rows && <p className="tally" role="status">{tally || 'این دو نسخه هیچ تفاوتی ندارند.'}</p>}
+      {rows && <p className="printed">{[before, after].map((id) => title(docs.find((d) => d.id === id)?.name ?? '')).join(' و ')}</p>}
+      {rows && <button type="button" className="print" onClick={() => print()}>چاپ یا ذخیره‌ی PDF</button>}
       {rows && count('same') > 0 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />بندهای بدون تغییر را هم نشان بده</label>}
       <ol className="plain">{shown.map((row, i) => {
         const clause = row.kind === 'removed' ? row.before : row.after;

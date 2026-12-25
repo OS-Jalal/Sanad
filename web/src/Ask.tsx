@@ -8,6 +8,9 @@ export function Ask({ me, docs, request, onOpen }: { me: Me; docs: Summary[]; re
   const [doc, setDoc] = useState('');
   const [state, setState] = useState<{ asked?: string; busy?: boolean; answer?: Answer; error?: string }>({});
   const turn = useRef(0);
+  const [past, setPast] = useState<{ question: string; at: number }[]>([]);
+  const reload = () => api.history().then(setPast, () => {});
+  useEffect(() => { void reload(); }, []);
   async function ask(question: string, scope = doc) {
     if (question.trim().length < 2) return;
     const mine = ++turn.current;
@@ -15,6 +18,7 @@ export function Ask({ me, docs, request, onOpen }: { me: Me; docs: Summary[]; re
     try {
       const answer = await api.ask(question, docs.some((d) => d.id === scope) ? [scope] : []);
       if (mine === turn.current) setState({ asked: question, answer });
+      void reload();
     } catch (e) { if (mine === turn.current) setState({ asked: question, error: message(e) }); }
   }
   // a question typed on the home view
@@ -28,12 +32,23 @@ export function Ask({ me, docs, request, onOpen }: { me: Me; docs: Summary[]; re
   const open = (hit: Answer['hits'][number], quote: string) => onOpen({ doc: hit.doc, clause: hit.label, page: hit.page, quote });
   return (
     <>
+      {state.asked && <p className="printed">پرسش: {state.asked}</p>}
       <form className="question" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(text); }}>
         <h1><label htmlFor="q">از سندها بپرسید</label></h1>
         <div><input id="q" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="مثلاً: برای فسخ، چند روز زودتر باید خبر بدهم؟" enterKeyHint="search" />
           <button className="main" disabled={state.busy}>بپرس</button></div>
         <label className="scope">در <select aria-label="جستجو در" value={doc} onChange={(e) => setDoc(e.target.value)}><option value="">همه‌ی سندها</option>{docs.map((d) => <option key={d.id} value={d.id}>{title(d.name)}</option>)}</select></label>
       </form>
+      {past.length > 0 && (
+        <details className="past">
+          <summary>پرسش‌های پیشین</summary>
+          <section aria-label="پرسش‌های پیشین">
+            <ul>{past.slice(0, 10).map((h) => <li key={h.question}><button type="button" onClick={() => { setText(h.question); void ask(h.question); }}>{h.question}</button></li>)}</ul>
+            <button type="button" className="danger" onClick={() => void api.clearHistory().then(reload)}>پاک کردن همه</button>
+          </section>
+        </details>
+      )}
+      {answer?.hits.length && !answer.statements?.length ? <button type="button" className="print" onClick={() => print()}>چاپ یا ذخیره‌ی PDF</button> : null}
       {DEMO && !state.asked && <ul className="examples" aria-label="پرسش‌های نمونه">{QUESTIONS.map((q) => <li key={q}><button type="button" onClick={() => { setText(q); void ask(q); }}>{q}</button></li>)}</ul>}
       <div aria-live="polite">
         {state.busy && <p>{me.model ? 'در حال خواندن بندها و نوشتن جواب…' : 'در حال گشتن…'}</p>}
@@ -45,6 +60,7 @@ export function Ask({ me, docs, request, onOpen }: { me: Me; docs: Summary[]; re
                 {s.sources.length ? s.sources.map(({ hit, span }, k) => { const h = answer.hits[hit]!; return <Source key={k} name={h.name} label={h.label} page={h.page} onOpen={() => open(h, h.text.slice(...span))} />; })
                   : <p className="error">برای این جمله مدرکی در سندها پیدا نشد؛ به آن تکیه نکنید.</p>}</li>
             ))}</ol>
+            <button type="button" className="print" onClick={() => print()}>چاپ یا ذخیره‌ی PDF</button>
             <p className="note">{DEMO ? 'این جواب از پیش برای دمو نوشته شده، ولی نقل‌قول‌هایش همین حالا با متن سند تطبیق داده شده‌اند.' : 'جواب را مدل زبانی نوشته و نقل‌قول‌هایش با متن سند تطبیق داده شده‌اند. پیش از تصمیم، خود بند را بخوانید.'}</p>
           </section>
         )}

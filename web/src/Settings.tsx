@@ -4,7 +4,7 @@ import { day, fa } from './ui.tsx';
 
 const ROLES: Record<Role, string> = { reader: 'خواننده', editor: 'ویرایشگر', admin: 'مدیر' };
 const ACTIONS: Record<string, string> = {
-  login: 'وارد شد', upload: 'سند افزود', delete: 'سند حذف کرد', move: 'سند را جابه‌جا کرد', password: 'رمزش را تغییر داد',
+  login: 'وارد شد', upload: 'سند افزود', delete: 'سند حذف کرد', move: 'سند را جابه‌جا کرد', edit: 'سند را ویرایش کرد', password: 'رمزش را تغییر داد',
   user_add: 'کاربر ساخت', user_change: 'کاربر را تغییر داد', folder_add: 'پوشه ساخت', folder_change: 'پوشه را تغییر داد', folder_delete: 'پوشه را حذف کرد',
 };
 type Status = { text: string; bad?: boolean } | null;

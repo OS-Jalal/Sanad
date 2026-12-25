@@ -13,8 +13,8 @@
 
 **Review focus:** meaning search must never return passages from folders the asker cannot see; a document deleted while its vectors are computed; a scanned PDF when OCR is absent keeps today's message; renaming to an empty or path-like name; history of one person never shown to another.
 
-- [ ] 1. Storage and migration (`test/store.test.ts`)
-- [ ] 2. Duplicate, rename, tags, history (`test/features.test.ts`)
-- [ ] 3. Meaning search
-- [ ] 4. OCR
-- [ ] 5. Pages, print, browser test, docs
+- [x] 1. Storage and migration (`test/store.test.ts`)
+- [x] 2. Duplicate, rename, tags, history (`test/features.test.ts`)
+- [x] 3. Meaning search
+- [x] 4. OCR
+- [x] 5. Pages, print, browser test, docs

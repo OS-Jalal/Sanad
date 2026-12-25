@@ -84,6 +84,19 @@ progress { width: 100%; height: .5rem; accent-color: var(--brand); }
 .filters { display: grid; gap: .75rem; margin-top: .5rem; }
 .filters input { width: min(100%, 24rem); }
 .files select { max-width: 9rem; font-size: .86rem; min-height: 2.5rem; flex: none; }
+.labels { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .15rem; }
+.labels i, .labels em { font-style: normal; padding: 0 .6rem; border-radius: 2rem; background: var(--wash); color: var(--brand); font-size: .76rem; }
+.labels em { background: var(--brass-wash); color: var(--brass); }
+.tags button { font-size: .86rem; padding-block: .15rem; }
+.edit { width: 2.75rem; height: 2.75rem; flex: none; text-align: center; color: var(--soft); border-radius: .5rem; }
+.edit:hover { background: var(--wash); color: var(--brand); }
+.files li:has(.edit-form) { flex-wrap: wrap; }
+.edit-form { order: 2; flex-basis: 100%; padding-bottom: .9rem; }
+.past { margin-top: .6rem; }
+.past ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.past ul button { background: var(--paper); border-radius: 2rem; padding: .15rem 1rem; font-size: .92rem; }
+.print { color: var(--brand); font-weight: 600; min-height: 2.75rem; margin-top: .5rem; text-decoration: underline; text-underline-offset: .3em; }
+.printed { display: none; }
 .documents.over { outline: 3px dashed var(--brand); outline-offset: .75rem; }
 .documents input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
@@ -199,10 +212,22 @@ mark.now { outline: 2px solid var(--seal); }
   .entry, .dates > li, .versions, .row { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .row h3 { display: flex; flex-wrap: wrap; align-items: center; }
   .files li { flex-wrap: wrap; }
-  .files .open { flex-basis: calc(100% - 4rem); }
-  .files select { order: 1; flex: 1 1 100%; max-width: none; margin: 0 0 .6rem; }
+  /* the name and its buttons on one line, the folder under them */
+  .files li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: .25rem; }
+  .files select { grid-column: 1 / -1; grid-row: 2; max-width: none; margin: 0 0 .6rem; }
+  .files .edit-form { grid-column: 1 / -1; }
   .reader { width: 100vw; }
   .entry .source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .7rem; border: 0; padding: 0; }
   .paper { padding-inline: 1.1rem; }
 }
 @media (max-width: 30rem) { .hero form, .question > div { flex-direction: column; } }
+
+/* on paper: the answer or the comparison, without the frame and the controls */
+@media print {
+  :root, :root[data-theme=dark] { --ground: #fff; --paper: #fff; --ink: #000; --soft: #444; --brand: #000; --line: #bbb; --wash: #eee; --brass-wash: #eee; --brass: #000; }
+  .rail, .question, .past, .print, .examples, .versions, .check, .scope { display: none !important; }
+  .shell { display: block; }
+  main { padding: 0; }
+  .printed { display: block; font-weight: 700; margin-bottom: .75rem; }
+  .entry, .row, .hits li { break-inside: avoid; }
+}

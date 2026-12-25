@@ -76,6 +76,7 @@ export function Reader({ place, onClose }: { place: Place; onClose: () => void }
           )}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
+        {doc?.ocr && <p className="note">این سند از روی تصویر صفحه‌ها خوانده شده است و ممکن است غلط داشته باشد، به‌ویژه در رقم‌ها. با فایل اصلی مقایسه کنید.</p>}
         {doc?.text.map((clause, i) => {
           const fresh = clause.page !== page;
           page = clause.page;
